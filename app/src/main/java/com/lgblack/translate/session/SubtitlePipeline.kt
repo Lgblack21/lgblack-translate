@@ -4,7 +4,7 @@ import com.lgblack.translate.core.AppLog
 import com.lgblack.translate.speech.TranscriptEvent
 import com.lgblack.translate.subtitle.SubtitleHistoryRepository
 import com.lgblack.translate.subtitle.SubtitleLine
-import com.lgblack.translate.translation.SentenceSegmenter
+import com.lgblack.translate.translation.SentenceCommitter
 import com.lgblack.translate.translation.TranslationContext
 import com.lgblack.translate.translation.TranslationEngine
 import kotlinx.coroutines.CancellationException
@@ -27,9 +27,11 @@ data class LatencyStats(val lastMillis: Long? = null, val averageMillis: Long? =
 /**
  * Transcript events → bilingual subtitle lines.
  *
- * Partials update [partialText] live. Each Final is split into subtitle chunks, shown
- * immediately in English, then translated in order on a single worker so lines never
- * appear out of sequence. Latency = end-of-utterance detection → translation ready.
+ * Partials update [partialText] live. Every sentence becomes its own subtitle line: finished
+ * sentences are committed while the utterance is still running (see [SentenceCommitter]), the
+ * rest when the Final arrives, so quick exchanges between characters are not glued together.
+ * Lines are translated in order on a single worker so they never appear out of sequence.
+ * Latency = sentence committed (or end of utterance detected) → translation ready.
  */
 class SubtitlePipeline(
     private val translator: TranslationEngine,
@@ -84,21 +86,32 @@ class SubtitlePipeline(
         }
 
         try {
+            val committer = SentenceCommitter()
+            var lineIndex = 0
+            fun emit(utteranceId: String, source: String, endNanos: Long) {
+                val line = SubtitleLine(
+                    id = "$utteranceId.${lineIndex++}",
+                    source = source,
+                    translated = null,
+                    timestampMillis = wallClock(),
+                    origin = SubtitleLine.Origin.SPEECH,
+                )
+                if (history.add(line)) queue.trySend(Job(line, endNanos))
+            }
+            var currentUtterance: String? = null
             events.collect { ev ->
                 when (ev) {
-                    is TranscriptEvent.Partial -> _partial.value = ev.text
+                    is TranscriptEvent.Partial -> {
+                        if (ev.utteranceId != currentUtterance) { currentUtterance = ev.utteranceId; lineIndex = 0 }
+                        val update = committer.onPartial(ev.utteranceId, ev.text)
+                        update.committed.forEach { emit(ev.utteranceId, it, nanoTime()) }
+                        _partial.value = update.pending
+                    }
                     is TranscriptEvent.Final -> {
+                        if (ev.utteranceId != currentUtterance) lineIndex = 0
+                        currentUtterance = null
                         _partial.value = ""
-                        SentenceSegmenter.chunks(ev.text).forEachIndexed { i, chunk ->
-                            val line = SubtitleLine(
-                                id = "${ev.utteranceId}.$i",
-                                source = chunk,
-                                translated = null,
-                                timestampMillis = wallClock(),
-                                origin = SubtitleLine.Origin.SPEECH,
-                            )
-                            if (history.add(line)) queue.send(Job(line, ev.audioEndNanos))
-                        }
+                        committer.onFinal(ev.utteranceId, ev.text).forEach { emit(ev.utteranceId, it, ev.audioEndNanos) }
                     }
                     is TranscriptEvent.Failure -> _lastError.value = ev.message
                 }

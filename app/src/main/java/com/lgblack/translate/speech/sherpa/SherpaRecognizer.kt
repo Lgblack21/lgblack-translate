@@ -38,12 +38,16 @@ class SherpaRecognizer private constructor(private val recognizer: OnlineRecogni
         /**
          * Endpointing tuned for subtitles (measured with the Kroko model):
          *  rule2 = 0.6 s trailing silence after speech → final ≈1 s after the speaker stops;
-         *  rule3 = 12 s cap so a long monologue still produces subtitles.
+         *  rule3 = 20 s cap for unpunctuated run-on speech. Finished sentences no longer wait for
+         *  the endpoint (SubtitlePipeline commits them early), and a 12 s cap measurably cut
+         *  lines mid-sentence in fast dialogue ("Not this | time."). Lowering rule2 does not
+         *  separate quick exchanges (0.2–0.3 s gaps stayed merged at rule2 0.3 s) and splits
+         *  more sentences mid-way, so it stays at 0.6 s.
          */
         fun endpointConfig() = EndpointConfig(
             rule1 = EndpointRule(false, 2.4f, 0.0f),
             rule2 = EndpointRule(true, 0.6f, 0.0f),
-            rule3 = EndpointRule(false, 0.0f, 12.0f),
+            rule3 = EndpointRule(false, 0.0f, 20.0f),
         )
 
         /** Must be called off the main thread. Throws if the native library or model fails. */

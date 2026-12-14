@@ -143,6 +143,7 @@ Buka **Live** (atau **Pengaturan → Model offline**) → tekan **Unduh** pada *
 - **Mode mikrofon:** taruh tablet dekat speaker TV/PS5 → **Live → Start** (atau **Beranda → Mulai Cepat**).
 - **Mode capture card:** capture card HDMI yang mendukung **USB Audio Class** muncul sebagai "USB Audio · …" di **Live → Sumber audio**.
 - Teks Inggris muncul miring saat orang bicara; ±1 detik setelah kalimat selesai muncul baris final + terjemahan Indonesia, lalu masuk **Riwayat**.
+- **Dialog cepat antar karakter (mis. cutscene game):** tiap kalimat jadi baris subtitle sendiri. Kalimat yang sudah selesai langsung dikunci walaupun karakter berikutnya langsung menyahut tanpa jeda (jeda 0,1–0,4 dtk terlalu pendek untuk deteksi akhir ucapan). Baris sebelumnya tetap tampil kecil & redup di atas baris terbaru supaya sempat dibaca.
 
 ### 3. OCR Translate (teks di layar)
 - **Gambar:** OCR → *Gambar* → **Pilih gambar** (screenshot/foto). Teks terdeteksi diberi kotak, lalu diterjemahkan per blok.
@@ -180,6 +181,7 @@ Selama Live/OCR Live berjalan, kartu *Mesin AI* menampilkan jumlah baris yang di
 - Belum diuji di tablet fisik; kecepatan nyata di Snapdragon 8 Gen 2 belum diukur.
 - ML Kit menerjemahkan per kalimat tanpa konteks; slang/idiom game bisa terdengar kaku (aktifkan Claude Haiku untuk hasil lebih natural).
 - Model suara hanya bahasa Inggris; musik/efek keras dan dialog bertumpuk menurunkan akurasi.
+- Tidak ada pengenalan pembicara (siapa yang bicara). Pemisahan baris antar karakter bergantung pada tanda baca dari model suara: kalau dua karakter bicara tanpa jeda **dan** model tidak memberi titik/tanda tanya di antaranya, kalimatnya tetap bisa tergabung.
 - Capture/OCR berhenti saat aplikasi keluar dari layar (belum ada foreground service). Aplikasi tidak bisa membaca layar aplikasi lain.
 - Video capture card hanya bisa dipakai jika Android mengenalinya sebagai kamera eksternal (bergantung firmware tablet); jika tidak, gunakan audionya saja atau kamera belakang yang diarahkan ke TV.
 - Ducking hanya mengecilkan audio aplikasi lain di tablet, bukan volume TV.
@@ -192,9 +194,10 @@ Selama Live/OCR Live berjalan, kartu *Mesin AI* menampilkan jumlah baris yang di
 
 - Gateway Claude: 11 test Node — validasi permintaan, prompt batch, validasi jawaban, auth, dan uji ujung-ke-ujung handler Worker memakai **SDK resmi Anthropic** dengan jaringan tiruan (bentuk request ke `/v1/messages`, model, structured output, tanpa parameter sampling; refusal, jumlah baris salah, 402 saldo habis, 429 rate limit). Bundling Worker dicek dengan `wrangler deploy --dry-run`.
 - Aplikasi: 14 test klien gateway, perkiraan saldo & refiner (penggantian ML Kit→Claude, batch berurutan, konteks, fallback saat error + jeda, penyelamatan saat ML Kit gagal, baris basi, nonaktif). **Belum diuji dengan API key / Cloudflare asli.**
-- 58 unit test JVM lainnya: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
+- 67 unit test JVM lainnya: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat & penguncian kalimat dini, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
 - Lint 0 error; `assembleDebug` + `assembleRelease` (R8) sukses; CI GitHub Actions.
 - Halaman TV dites di Chromium headless dengan server tiruan: mode SSE dan polling, update live, 0 error JS.
+- Dialog cepat: percakapan 2 suara sintetis (10 baris, jeda 0,15 dan 0,3 dtk) diputar ke model Kroko asli di PC. Sebelumnya hampir seluruh percakapan jadi 1–2 subtitle panjang; dengan penguncian kalimat dini, tiap baris karakter keluar terpisah (1 baris di uji 0,3 dtk masih terpotong batas 12 dtk → batas dinaikkan ke 20 dtk). Belum diuji dengan audio game asli.
 - Model ASR dipilih lewat benchmark (Kroko: WER ±3% pada audio bersih & simulasi suara TV 15/5 dB, ±0,03× real-time); binding Kotlin sherpa-onnx cocok dengan native v1.12.21; file model identik dengan demo resmi.
 - **Belum** diuji: semua hal yang butuh perangkat nyata — tablet, kamera/UVC, ML Kit di Play services, TTS, layar eksternal, TV di LAN.
 

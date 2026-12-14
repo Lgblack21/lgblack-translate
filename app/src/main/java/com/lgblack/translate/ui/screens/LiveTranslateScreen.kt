@@ -54,7 +54,7 @@ import com.lgblack.translate.settings.AppSettings
 import com.lgblack.translate.ui.LocalAppContainer
 import com.lgblack.translate.ui.MicPermissionState
 import com.lgblack.translate.ui.MicPermissionStatus
-import com.lgblack.translate.ui.components.BilingualSubtitle
+import com.lgblack.translate.ui.components.RecentSubtitles
 import com.lgblack.translate.ui.components.LGCard
 import com.lgblack.translate.ui.components.LevelMeter
 import com.lgblack.translate.ui.components.StatusDot
@@ -319,15 +319,7 @@ private fun SubtitleArea(modifier: Modifier) {
         }
         if (latest != null) {
             SubtitleStage(settings.subtitleStyle, Modifier.fillMaxSize()) {
-                BilingualSubtitle(
-                    latest.source,
-                    when {
-                        latest.translated != null -> latest.translated
-                        latest.translationFailed -> "(terjemahan gagal)"
-                        else -> "…"
-                    },
-                    settings.subtitleStyle,
-                )
+                RecentSubtitles(lines, settings.subtitleStyle)
             }
         } else if (partial.isBlank()) {
             Column(

@@ -70,11 +70,34 @@ class SubtitlePipelineTest {
         assertNull(p.lastError.value) // cleared by the later success
     }
 
-    @Test fun longFinalIsSplitIntoSeveralLines() = runBlocking {
+    @Test fun everySentenceOfAFinalIsItsOwnLine() = runBlocking {
         val history = SubtitleHistoryRepository()
         val text = "We need to move now. The bridge is about to collapse and the enemy is right behind us. " +
             "Grab the supplies. Meet me at the extraction point before nightfall."
         SubtitlePipeline(FakeTranslator(), history).run(flow { emit(TranscriptEvent.Final("u0", text, 0, 0)) })
-        assertEquals(listOf("u0.0", "u0.1"), history.lines.value.reversed().map { it.id })
+        assertEquals(listOf("u0.0", "u0.1", "u0.2", "u0.3"), history.lines.value.reversed().map { it.id })
+    }
+
+    @Test fun quickExchangeIsSplitWhileStillSpeaking() = runBlocking {
+        // Two characters with no pause long enough for an endpoint: one utterance, growing partials.
+        val history = SubtitleHistoryRepository()
+        val p = SubtitlePipeline(FakeTranslator(), history)
+        val partialsSeen = mutableListOf<String>()
+        p.run(flow {
+            emit(TranscriptEvent.Partial("u0", "Where were you last night? I"))
+            emit(TranscriptEvent.Partial("u0", "Where were you last night? I told you"))
+            partialsSeen += p.partialText.value
+            emit(TranscriptEvent.Partial("u0", "Where were you last night? I told you already. Get in"))
+            emit(TranscriptEvent.Partial("u0", "Where were you last night? I told you already. Get in the car"))
+            partialsSeen += p.partialText.value
+            emit(TranscriptEvent.Final("u0", "Where were you last night? I told you already. Get in the car.", 0, 0))
+        })
+        assertEquals(
+            listOf("Where were you last night?", "I told you already.", "Get in the car."),
+            history.lines.value.reversed().map { it.source },
+        )
+        assertEquals(listOf("u0.0", "u0.1", "u0.2"), history.lines.value.reversed().map { it.id })
+        assertEquals(listOf("I told you", "Get in the car"), partialsSeen)
+        assertTrue(history.lines.value.all { it.translated != null })
     }
 }

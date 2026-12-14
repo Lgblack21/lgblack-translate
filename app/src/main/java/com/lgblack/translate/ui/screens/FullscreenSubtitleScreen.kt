@@ -52,7 +52,7 @@ import com.lgblack.translate.session.PipelineState
 import com.lgblack.translate.settings.AppSettings
 import com.lgblack.translate.ui.LocalAppContainer
 import com.lgblack.translate.ui.MicPermissionState
-import com.lgblack.translate.ui.components.BilingualSubtitle
+import com.lgblack.translate.ui.components.RecentSubtitles
 import com.lgblack.translate.ui.components.SubtitleStage
 import com.lgblack.translate.ui.findActivity
 import com.lgblack.translate.ui.theme.LGColors
@@ -125,15 +125,7 @@ fun FullscreenSubtitleScreen(permission: MicPermissionState, onExit: () -> Unit)
         }
         if (latest != null) {
             SubtitleStage(style, Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
-                BilingualSubtitle(
-                    latest.source,
-                    when {
-                        latest.translated != null -> latest.translated
-                        latest.translationFailed -> "(terjemahan gagal)"
-                        else -> "…"
-                    },
-                    style,
-                )
+                RecentSubtitles(lines, style)
             }
         } else if (partial.isBlank()) {
             Text(

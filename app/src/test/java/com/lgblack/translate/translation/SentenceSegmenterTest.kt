@@ -1,6 +1,7 @@
 package com.lgblack.translate.translation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SentenceSegmenterTest {
@@ -30,5 +31,23 @@ class SentenceSegmenterTest {
 
     @Test fun emptyInput() {
         assertEquals(emptyList<String>(), SentenceSegmenter.chunks("   "))
+    }
+
+    @Test fun linesKeepEachSentenceSeparate() {
+        assertEquals(listOf("Run!", "Get to the boat!"), SentenceSegmenter.lines("Run! Get to the boat!"))
+    }
+
+    @Test fun veryLongSentenceIsSplitAtACommaNearTheMiddle() {
+        val text = "If you take the money and run to the docks tonight, they are going to find you " +
+            "before the sun comes up and nobody will be able to help you"
+        val lines = SentenceSegmenter.lines(text, maxChars = 80)
+        assertEquals(2, lines.size)
+        assertTrue(lines[0].endsWith("tonight,"))
+        assertEquals(text, lines.joinToString(" "))
+    }
+
+    @Test fun longSentenceWithoutCommaStaysWhole() {
+        val text = "a".repeat(30) + " " + "b".repeat(30)
+        assertEquals(listOf(text), SentenceSegmenter.lines(text, maxChars = 40))
     }
 }
