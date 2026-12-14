@@ -12,6 +12,8 @@ const env: Env = {
   TRANSLATION_MODEL: 'claude-haiku-5-5',
   ANTHROPIC_API_KEY: 'sk-ant-test',
   APP_TOKEN: 'app-token',
+  PRICE_INPUT_USD_PER_MTOK: '0.10',
+  PRICE_OUTPUT_USD_PER_MTOK: '0.50',
 };
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -45,8 +47,15 @@ test('translates a batch through Claude with structured output', async () => {
   mockAnthropic(200, claudeReply('{"translations":["Awas!","Ayo pergi."]}'), seen);
   const res = await call({ lines: ['Watch out!', "Let's go."], context: { history: [{ source: 'Hi', target: 'Hai' }] } });
   assert.equal(res.status, 200);
-  const data = await res.json() as { translations: string[]; provider: string };
+  const data = await res.json() as {
+    translations: string[]; provider: string;
+    usage: { inputTokens: number; outputTokens: number; costUsd: number };
+  };
   assert.deepEqual(data.translations, ['Awas!', 'Ayo pergi.']);
+  assert.equal(data.usage.inputTokens, 120);
+  assert.equal(data.usage.outputTokens, 30);
+  // 120 × $0.10/M + 30 × $0.50/M
+  assert.ok(Math.abs(data.usage.costUsd - 0.000027) < 1e-12);
   assert.equal(data.provider, 'anthropic');
 
   assert.equal(seen.length, 1);

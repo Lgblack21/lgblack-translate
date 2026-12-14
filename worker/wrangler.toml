@@ -6,6 +6,10 @@ compatibility_date = "2024-12-01"
 # Which provider handles translation: "anthropic" (default) or "openai".
 TRANSLATION_PROVIDER = "anthropic"
 TRANSLATION_MODEL = "claude-haiku-5-5"
+# Claude Haiku 5.5 price (USD per 1M tokens, prompts up to 100K tokens). Used only to show an
+# estimated cost/balance in the app — update if Anthropic's price changes.
+PRICE_INPUT_USD_PER_MTOK = "0.10"
+PRICE_OUTPUT_USD_PER_MTOK = "0.50"
 
 # Secrets (never commit these; set with `npx wrangler secret put <NAME>`):
 #   ANTHROPIC_API_KEY – Claude API key (console.anthropic.com), stays on Cloudflare

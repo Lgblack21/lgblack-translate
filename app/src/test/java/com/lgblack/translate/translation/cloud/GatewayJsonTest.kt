@@ -45,3 +45,15 @@ class GatewayJsonTest {
         try { block(); fail("expected GatewayException") } catch (_: GatewayException) {}
     }
 }
+
+class GatewayUsageJsonTest {
+    @Test fun parsesUsageWhenPresent() {
+        val u = GatewayJson.usage("""{"translations":["a"],"usage":{"inputTokens":120,"outputTokens":30,"costUsd":0.000027}}""", 1)!!
+        assertEquals(120L, u.inputTokens)
+        assertEquals(30L, u.outputTokens)
+        assertEquals(0.000027, u.costUsd!!, 1e-12)
+        val unpriced = GatewayJson.usage("""{"usage":{"inputTokens":1,"outputTokens":1,"costUsd":null}}""", 1)!!
+        assertEquals(null, unpriced.costUsd)
+        assertEquals(null, GatewayJson.usage("""{"translations":["a"]}""", 1))
+    }
+}

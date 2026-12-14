@@ -167,6 +167,8 @@ Biaya kira-kira **±US$0,06 (±Rp1.000) per 2 jam** dialog (perkiraan kasar deng
 5. **Deploy** — tab *Actions* → **Deploy gateway** → *Run workflow*. Setelah hijau, buka `https://lgblack-gateway.<nama>.workers.dev/health` → harus `"providerConfigured":true,"authConfigured":true`.
 6. **Di aplikasi** — *Pengaturan → AI cloud*: isi URL Worker + token → **Simpan** → **Tes koneksi** (menerjemahkan satu kalimat contoh) → aktifkan **Gunakan Claude Haiku**.
 
+**Saldo AI:** di *Pengaturan → AI cloud → Saldo AI*, tekan **Atur saldo** dan masukkan saldo yang tertera di Claude Console. Aplikasi lalu menampilkan **perkiraan sisa saldo** secara real-time (Worker menghitung biaya tiap permintaan dari jumlah token × harga di `wrangler.toml`), peringatan saat sisa < $0,50, total pemakaian, dan tombol **Cek saldo asli** (membuka Claude Console). Claude API tidak menyediakan endpoint sisa saldo untuk API key biasa, jadi angka ini perkiraan — cocokkan sesekali dengan Console. Jika saldo benar-benar habis, aplikasi menampilkan "Saldo Claude API habis" dan otomatis memakai ML Kit.
+
 Selama Live/OCR Live berjalan, kartu *Mesin AI* menampilkan jumlah baris yang diterjemahkan Claude dan rata-rata waktunya; *Riwayat* menandai tiap baris "Claude" atau "ML Kit". Catatan: teks subtitle dikirim ke Anthropic lewat Cloudflare — jangan aktifkan untuk percakapan pribadi.
 
 ### Keterbatasan (jujur)
@@ -184,7 +186,7 @@ Selama Live/OCR Live berjalan, kartu *Mesin AI* menampilkan jumlah baris yang di
 ## Pengujian yang sudah dilakukan
 
 - Gateway Claude: 11 test Node — validasi permintaan, prompt batch, validasi jawaban, auth, dan uji ujung-ke-ujung handler Worker memakai **SDK resmi Anthropic** dengan jaringan tiruan (bentuk request ke `/v1/messages`, model, structured output, tanpa parameter sampling; refusal, jumlah baris salah, 402 saldo habis, 429 rate limit). Bundling Worker dicek dengan `wrangler deploy --dry-run`.
-- Aplikasi: 10 test klien gateway & refiner (penggantian ML Kit→Claude, batch berurutan, konteks, fallback saat error + jeda, penyelamatan saat ML Kit gagal, baris basi, nonaktif). **Belum diuji dengan API key / Cloudflare asli.**
+- Aplikasi: 14 test klien gateway, perkiraan saldo & refiner (penggantian ML Kit→Claude, batch berurutan, konteks, fallback saat error + jeda, penyelamatan saat ML Kit gagal, baris basi, nonaktif). **Belum diuji dengan API key / Cloudflare asli.**
 - 58 unit test JVM lainnya: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
 - Lint 0 error; `assembleDebug` + `assembleRelease` (R8) sukses; CI GitHub Actions.
 - Halaman TV dites di Chromium headless dengan server tiruan: mode SSE dan polling, update live, 0 error JS.
@@ -210,7 +212,7 @@ npx wrangler secret put APP_TOKEN           # token acak panjang, juga diisi di 
 | `GET /health` | status konfigurasi (provider, model, key/token terpasang atau tidak — tanpa membuka secret) |
 | `POST /v1/translate` | auth `Authorization: Bearer <APP_TOKEN>`; body `{"lines": ["…", …] (1–8), "context": {"history": [{"source","target"}], "domain", "glossary"}}` → `{"translations": [...]}`. Error: `401 unauthorized`, `402 credits_exhausted`, `429 rate_limited`, `422 refused`, `503 provider_not_configured` |
 
-Variabel (`wrangler.toml`): `TRANSLATION_PROVIDER` = `anthropic` (default) atau `openai`; `TRANSLATION_MODEL` = `claude-haiku-5-5`. Secret: `ANTHROPIC_API_KEY` (atau `OPENAI_API_KEY`), `APP_TOKEN`. Panggilan Claude: effort `low`, structured output JSON schema, timeout 15 s, 1 retry. Jika token aplikasi bocor, ganti `APP_TOKEN` (jalankan ulang workflow) lalu perbarui di aplikasi.
+Variabel (`wrangler.toml`): `TRANSLATION_PROVIDER` = `anthropic` (default) atau `openai`; `TRANSLATION_MODEL` = `claude-haiku-5-5`. `PRICE_INPUT_USD_PER_MTOK` / `PRICE_OUTPUT_USD_PER_MTOK` (0,10 / 0,50) dipakai untuk mengirim `usage.costUsd` ke aplikasi — perbarui jika harga Anthropic berubah. Secret: `ANTHROPIC_API_KEY` (atau `OPENAI_API_KEY`), `APP_TOKEN`. Panggilan Claude: effort `low`, structured output JSON schema, timeout 15 s, 1 retry. Jika token aplikasi bocor, ganti `APP_TOKEN` (jalankan ulang workflow) lalu perbarui di aplikasi.
 
 ## Versi toolchain
 

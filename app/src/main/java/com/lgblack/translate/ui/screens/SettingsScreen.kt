@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -34,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -41,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lgblack.translate.BuildConfig
 import com.lgblack.translate.settings.AppSettings
 import com.lgblack.translate.settings.isValidGatewayUrl
+import com.lgblack.translate.translation.cloud.CloudUsageSummary
 import com.lgblack.translate.translation.cloud.GatewayException
 import com.lgblack.translate.translation.cloud.HttpGatewayClient
 import com.lgblack.translate.ui.theme.LGColors
@@ -53,6 +59,9 @@ import com.lgblack.translate.ui.components.ModelSetupCard
 import com.lgblack.translate.ui.components.ScreenHeader
 import com.lgblack.translate.ui.components.SubtitleStage
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -219,8 +228,110 @@ private fun CloudAiCard(settings: AppSettings) {
             Text(line, style = MaterialTheme.typography.bodySmall,
                 color = if (status.lastError != null) LGColors.Amber else MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        CloudBalanceSection()
     }
 }
+
+/**
+ * Estimated Claude balance: the Claude API offers no balance endpoint for normal API keys, so the
+ * user enters the balance shown in Claude Console and the app subtracts the cost the gateway
+ * reports for each request.
+ */
+@Composable
+private fun CloudBalanceSection() {
+    val c = LocalAppContainer.current
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    val usage by c.cloudUsage.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    Text("Saldo AI (perkiraan)", style = MaterialTheme.typography.titleSmall)
+    val remaining = usage.estimatedRemainingUsd
+    if (remaining == null) {
+        Text(
+            "Masukkan saldo yang terlihat di Claude Console; aplikasi lalu menghitung sisa saldo dari biaya tiap permintaan.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        val low = remaining < CloudUsageSummary.LOW_BALANCE_USD
+        Text(
+            "Sisa ±${CloudUsageSummary.formatUsd(remaining.coerceAtLeast(0.0))}",
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (low) LGColors.Amber else LGColors.Green,
+        )
+        Text(
+            "Terpakai ${CloudUsageSummary.formatUsd(usage.costSinceBalanceUsd)} sejak saldo diatur " +
+                "(${dateFormat.format(Date(usage.balanceSetAtMillis))})" +
+                if (low) " · saldo hampir habis, isi ulang di Claude Console" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (low) LGColors.Amber else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Text(
+        "Total di tablet ini: ${CloudUsageSummary.formatUsd(usage.totalCostUsd)} · ${usage.lines} baris · " +
+            "${usage.requests} permintaan · ${usage.inputTokens + usage.outputTokens} token",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (usage.unpricedRequests > 0) {
+        Text("${usage.unpricedRequests} permintaan tanpa harga (harga belum diatur di Worker) tidak terhitung.",
+            style = MaterialTheme.typography.bodySmall, color = LGColors.Amber)
+    }
+    Text(
+        "Perkiraan dari jumlah token × harga Claude Haiku; saldo asli bisa sedikit berbeda dan tidak memperhitungkan " +
+            "pemakaian dari perangkat lain. Cocokkan sesekali dengan Claude Console.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { runCatching { uri.openUri(CONSOLE_URL) } }) { Text("Cek saldo asli") }
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = { confirmReset = true }, enabled = usage.requests > 0 || usage.balanceNano != null) { Text("Reset") }
+        TextButton(onClick = { editing = true }) { Text("Atur saldo") }
+    }
+
+    if (editing) {
+        var text by remember { mutableStateOf(remaining?.let { "%.2f".format(Locale.US, it.coerceAtLeast(0.0)) } ?: "") }
+        val value = text.replace(',', '.').toDoubleOrNull()
+        val ok = value != null && value >= 0 && value < 100_000
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Saldo Claude saat ini") },
+            text = {
+                Column {
+                    Text("Lihat angka 'credit balance' di Claude Console (Billing), lalu masukkan dalam US$.",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = text, onValueChange = { text = it }, singleLine = true, isError = !ok && text.isNotEmpty(),
+                        prefix = { Text("$") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { scope.launch { c.cloudUsageStore.setBalance(value!!) }; editing = false }, enabled = ok) {
+                    Text("Simpan")
+                }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Batal") } },
+        )
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset pemakaian?") },
+            text = { Text("Penghitung pemakaian dan saldo yang Anda masukkan akan dihapus. Saldo asli di Claude Console tidak berubah.") },
+            confirmButton = {
+                TextButton(onClick = { scope.launch { c.cloudUsageStore.reset() }; confirmReset = false }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Batal") } },
+        )
+    }
+}
+
+private const val CONSOLE_URL = "https://console.anthropic.com/"
+private val dateFormat = SimpleDateFormat("d MMM yyyy HH:mm", Locale("id", "ID"))
 
 /** Health check, then one real translation through Claude (costs a fraction of a cent). */
 private suspend fun runCloudTest(gateway: HttpGatewayClient): Pair<Boolean, String> = try {

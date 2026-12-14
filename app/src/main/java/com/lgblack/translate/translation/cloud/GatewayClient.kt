@@ -1,6 +1,7 @@
 package com.lgblack.translate.translation.cloud
 
 import com.lgblack.translate.core.AppLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -30,13 +31,25 @@ class HttpGatewayClient(
     private val appToken: () -> String,
     private val connectTimeoutMs: Int = 4_000,
     private val readTimeoutMs: Int = 12_000,
+    /** Called after every successful translation with the reported usage/cost. */
+    private val onUsage: suspend (CloudUsage) -> Unit = {},
 ) : CloudBatchTranslator {
 
     override suspend fun translate(lines: List<String>, history: List<Pair<String, String>>): List<String> {
         val body = GatewayJson.request(lines, history)
         val (status, text) = post("/v1/translate", body)
         if (status != 200) throw GatewayJson.error(status, text)
-        return GatewayJson.translations(text, lines.size)
+        val result = GatewayJson.translations(text, lines.size)
+        GatewayJson.usage(text, lines.size)?.let { u ->
+            try {
+                onUsage(u)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Could not record usage", e)
+            }
+        }
+        return result
     }
 
     suspend fun health(): GatewayHealth {
@@ -110,6 +123,21 @@ object GatewayJson {
         } catch (e: JSONException) {
             throw GatewayException("Jawaban gateway tidak bisa dibaca")
         }
+    }
+
+    /** The optional "usage" object; null if the gateway did not report usage. */
+    fun usage(body: String, lines: Int): CloudUsage? = try {
+        val u = JSONObject(body).optJSONObject("usage")
+        u?.let {
+            CloudUsage(
+                lines = lines,
+                inputTokens = it.optLong("inputTokens"),
+                outputTokens = it.optLong("outputTokens"),
+                costUsd = if (it.isNull("costUsd") || !it.has("costUsd")) null else it.getDouble("costUsd"),
+            )
+        }
+    } catch (e: JSONException) {
+        null
     }
 
     fun health(body: String): GatewayHealth = try {

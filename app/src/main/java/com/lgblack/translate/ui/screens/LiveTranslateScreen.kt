@@ -59,6 +59,7 @@ import com.lgblack.translate.ui.components.LevelMeter
 import com.lgblack.translate.ui.components.StatusDot
 import com.lgblack.translate.ui.components.StatusTone
 import com.lgblack.translate.ui.components.SubtitleStage
+import com.lgblack.translate.translation.cloud.CloudUsageSummary
 import com.lgblack.translate.ui.theme.LGColors
 
 @Composable
@@ -157,6 +158,7 @@ private fun ControlPanel(permission: MicPermissionState) {
     if (!modelsReady) ModelSetupCard(Modifier.fillMaxWidth())
 
     val cloud by c.cloud.status.collectAsStateWithLifecycle()
+    val usage by c.cloudUsage.collectAsStateWithLifecycle()
     LGCard(Modifier.fillMaxWidth(), title = if (cloud.enabled) "Mesin AI · offline + Claude" else "Mesin AI · offline") {
         val (text, tone) = pipelineState.describe(modelsReady)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -175,8 +177,11 @@ private fun ControlPanel(permission: MicPermissionState) {
                 cloud.translatedLines > 0 -> "Claude: ${cloud.translatedLines} baris · rata-rata ${cloud.averageMillis ?: 0} ms setelah baris muncul"
                 else -> "Claude: siap"
             }
-            Text(msg, style = MaterialTheme.typography.bodySmall,
-                color = if (cloud.lastError != null || !cloud.configured) LGColors.Amber else LGColors.GreenSoft)
+            val remaining = usage.estimatedRemainingUsd
+            val balance = remaining?.let { " · saldo ±${CloudUsageSummary.formatUsd(it.coerceAtLeast(0.0))}" } ?: ""
+            Text(msg + balance, style = MaterialTheme.typography.bodySmall,
+                color = if (cloud.lastError != null || !cloud.configured ||
+                    (remaining != null && remaining < CloudUsageSummary.LOW_BALANCE_USD)) LGColors.Amber else LGColors.GreenSoft)
         }
         (pipelineState as? PipelineState.Error)?.let {
             Text(it.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

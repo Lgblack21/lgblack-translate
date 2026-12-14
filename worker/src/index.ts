@@ -22,6 +22,7 @@ export default {
           version: VERSION,
           translationProvider: env.TRANSLATION_PROVIDER,
           model: env.TRANSLATION_MODEL,
+          priceConfigured: estimateCostUsd(env, { inputTokens: 0, outputTokens: 0 }) !== null,
           providerConfigured: Boolean(providerKey(env)),
           authConfigured: Boolean(env.APP_TOKEN),
         });
@@ -69,13 +70,14 @@ async function handleTranslate(request: Request, env: Env): Promise<Response> {
 
   const started = Date.now();
   try {
-    const translations = await translate(env.TRANSLATION_PROVIDER, key, env.TRANSLATION_MODEL, parsed);
+    const { translations, usage } = await translate(env.TRANSLATION_PROVIDER, key, env.TRANSLATION_MODEL, parsed);
     return json({
       translations,
       text: translations.join('\n'),
       provider: env.TRANSLATION_PROVIDER,
       model: env.TRANSLATION_MODEL,
       latencyMs: Date.now() - started,
+      usage: usage && { ...usage, costUsd: estimateCostUsd(env, usage) },
     });
   } catch (e) {
     if (e instanceof ProviderError) {
@@ -86,15 +88,27 @@ async function handleTranslate(request: Request, env: Env): Promise<Response> {
   }
 }
 
-async function translate(provider: string, key: string, model: string, req: TranslateRequest): Promise<string[]> {
+interface Usage { inputTokens: number; outputTokens: number }
+
+async function translate(
+  provider: string, key: string, model: string, req: TranslateRequest,
+): Promise<{ translations: string[]; usage?: Usage }> {
   if (provider === 'anthropic') {
     const r = await anthropicTranslate(createAnthropicClient(key), model, req);
     console.log(`anthropic ok lines=${req.lines.length} in=${r.inputTokens} out=${r.outputTokens}`);
-    return r.translations;
+    return { translations: r.translations, usage: { inputTokens: r.inputTokens, outputTokens: r.outputTokens } };
   }
   const out: string[] = [];
   for (const line of req.lines) out.push(await openAiTranslate(key, model, buildTranslationMessages(req, line)));
-  return out;
+  return { translations: out };
+}
+
+/** Estimated USD cost from token counts and the configured price; null if no price is set. */
+export function estimateCostUsd(env: Env, u: Usage): number | null {
+  const pin = Number(env.PRICE_INPUT_USD_PER_MTOK);
+  const pout = Number(env.PRICE_OUTPUT_USD_PER_MTOK);
+  if (!env.PRICE_INPUT_USD_PER_MTOK || !env.PRICE_OUTPUT_USD_PER_MTOK || !isFinite(pin) || !isFinite(pout)) return null;
+  return (u.inputTokens * pin + u.outputTokens * pout) / 1_000_000;
 }
 
 function json(data: unknown, status = 200): Response {
