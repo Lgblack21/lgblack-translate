@@ -12,7 +12,7 @@ PS5 / TV → tangkap audio/video → kenali bahasa Inggris → terjemahkan ke In
 | Milestone | Modul | Status |
 |---|---|---|
 | **1 — Fondasi Android** | Proyek Gradle, UI Compose (7 layar), izin mikrofon, `AudioRecord` 16 kHz mono PCM16, level meter real-time, VAD berbasis energi, noise suppression (jika tersedia), Start/Stop, pemilihan input audio (termasuk USB Audio), preview subtitle bilingual + pengaturan gaya, deteksi perangkat USB (UVC/UAC), GitHub Actions | ✅ Diimplementasikan, dikompilasi, unit test lulus. **Belum diuji di tablet fisik.** |
-| 2 — Terjemahan AI live | Gateway Cloudflare (starter `/v1/translate` sudah ada), ASR streaming, terjemahan kontekstual, subtitle live, latensi | 🟡 Antarmuka (`SpeechRecognitionEngine`, `TranslationEngine`) + Worker starter. Belum tersambung ke aplikasi. |
+| **2 — Terjemahan live (offline, gratis)** | ASR streaming on-device (sherpa-onnx + model Kroko EN), terjemahan on-device (Google ML Kit EN→ID), subtitle Inggris parsial live + bilingual final, riwayat, latensi nyata, unduh model terverifikasi SHA-256 | ✅ Diimplementasikan, dikompilasi, unit test lulus; model & konfigurasi diuji di PC (lihat bawah). **Belum diuji di tablet fisik.** Opsi AI cloud (lebih natural) belum dibuat. |
 | 3 — OCR | ML Kit, OCR screenshot / frame video, deduplikasi | ⚪ Antarmuka `OcrEngine` saja |
 | 4 — Hardware | Streaming UVC, layar eksternal, output subtitle browser TV | ⚪ Deteksi USB sudah ada; antarmuka `SubtitleOutput` |
 | 5 — Dubbing AI | TTS Indonesia, pilihan suara, mixing | ⚪ Antarmuka `DubbingEngine` saja |
@@ -33,22 +33,34 @@ app/src/main/java/com/lgblack/translate/
 │   ├── VoiceActivityDetector.kt       #   VAD minimum-statistics (pure, diuji)
 │   ├── AudioDeviceRepository.kt       #   daftar input + hotplug (USB Audio)
 │   └── AudioInputDevice.kt
-├── speech/      SpeechRecognitionEngine.kt   # B. kontrak (Milestone 2)
-├── translation/ TranslationEngine.kt         # C. kontrak (Milestone 2)
+├── speech/                                   # B. Speech Recognition Engine
+│   ├── StreamingTranscriber.kt               #   frame → partial/final (pure, diuji)
+│   └── sherpa/SherpaRecognizer.kt            #   sherpa-onnx on-device
+├── translation/                              # C. Translation Engine
+│   ├── MlKitTranslationEngine.kt             #   ML Kit EN→ID offline
+│   └── SentenceSegmenter.kt                  #   potong kalimat panjang (pure, diuji)
+├── models/                                   # unduh + verifikasi model (resume, SHA-256)
 ├── ocr/         OcrEngine.kt                 # D. kontrak (Milestone 3)
 ├── subtitle/                                 # E. Subtitle Engine: model, gaya, riwayat + dedup
 ├── dubbing/     DubbingEngine.kt             # F. kontrak (Milestone 5)
 ├── output/      SubtitleOutput.kt            # G. kontrak (Milestone 4)
 ├── hardware/                                 # deteksi & klasifikasi USB (UVC/UAC)
-├── session/TranslationSessionController.kt   # sesi bersama Beranda & Live
+├── session/                                  # controller sesi + SubtitlePipeline (pure, diuji)
 ├── settings/SettingsRepository.kt            # DataStore (tanpa API key)
 └── ui/                                       # tema, komponen, navigasi, 7 layar
 worker/                                        # Cloudflare Worker (gateway API aman)
 .github/workflows/android.yml                  # CI: test, lint, APK debug & release
 ```
 
-Alur data Milestone 1:
-`AudioRecord (IO thread) → AudioLevelMeter → VoiceActivityDetector → StateFlow (UI meter/indikator) + SharedFlow<AudioFrame>` (siap dikonsumsi ASR di Milestone 2).
+Alur data:
+```
+AudioRecord 16 kHz → AudioFrame (20 ms) ─┬→ level meter + VAD (UI)
+                                         └→ StreamingTranscriber (sherpa-onnx, 1 thread)
+                                              ├ Partial → teks Inggris live
+                                              └ Final (akhir kalimat ±1 s) → SentenceSegmenter
+                                                   → ML Kit EN→ID (berurutan) → Riwayat + subtitle bilingual
+```
+`com/k2fsa/sherpa/onnx/` berisi binding Kotlin resmi sherpa-onnx **v1.12.21** (Apache-2.0), lihat `third_party/sherpa-onnx/`.
 
 **Keamanan:** aplikasi tidak pernah menyimpan API key AI. Key provider disimpan sebagai *secret* di Cloudflare Worker; aplikasi hanya tahu URL gateway.
 
@@ -98,7 +110,24 @@ Alternatif via komputer: aktifkan *Developer options → USB debugging*, lalu `a
 
 Log diagnosa: `adb logcat | grep LGB/`
 
-## Penggunaan (Milestone 1)
+## Penggunaan
+
+### Pertama kali: unduh model offline (sekali saja, ±100 MB, sebaiknya Wi-Fi)
+Buka **Live** atau **Pengaturan → Model offline**, tekan **Unduh** pada:
+1. *Pengenalan suara Inggris* (Kroko, ±71 MB, dari HuggingFace; setiap file diverifikasi SHA-256, bisa dilanjutkan jika terputus).
+2. *Terjemahan Inggris → Indonesia* (Google ML Kit, ±30 MB, butuh Google Play services — sudah ada di Galaxy Tab).
+
+Setelah itu semuanya berjalan **tanpa internet dan tanpa biaya**.
+
+### Menerjemahkan
+Tekan **Start**. Teks Inggris muncul (hijau, miring) saat orang bicara; ±1 detik setelah kalimat selesai, baris final Inggris + terjemahan Indonesia tampil besar dan masuk **Riwayat**. Kartu *Latensi subtitle* menampilkan waktu nyata dari akhir kalimat sampai terjemahan siap.
+
+Keterbatasan yang perlu diketahui:
+- ML Kit menerjemahkan per kalimat tanpa konteks; slang/idiom game bisa terdengar kaku.
+- Model suara ini hanya bahasa Inggris; musik/efek keras dan dialog bertumpuk menurunkan akurasi.
+- Capture berhenti saat aplikasi keluar dari layar (belum ada foreground service).
+
+### Fitur lain
 
 - **Mode Mikrofon:** letakkan tablet dekat speaker TV → **Beranda → Mulai Cepat** atau **Live → Start**. Meter level dan indikator "Suara terdeteksi" bereaksi terhadap audio nyata.
 - **Mode HDMI Capture (audio):** sambungkan capture card HDMI yang mendukung **UVC + USB Audio Class** ke port USB-C. Jika Android mengenali audionya, ia muncul sebagai "USB Audio · …" di **Live → Sumber audio**. Layar **Perangkat** menampilkan klasifikasi USB.
@@ -108,9 +137,17 @@ Log diagnosa: `adb logcat | grep LGB/`
 
 - Kabel **HDMI → USB-C biasa bukan capture card** (itu adaptor *output* layar) dan tidak akan terdeteksi sebagai input.
 - PS5 memakai **HDCP**; untuk gameplay, matikan di PS5: *Settings → System → HDMI → Enable HDCP*. Konten berproteksi DRM (Netflix, dsb.) tidak akan dan tidak boleh ditangkap; aplikasi ini tidak melewati DRM.
-- Capture saat ini hanya berjalan saat aplikasi terlihat di layar (dilepas saat `onStop`). Foreground service untuk capture di latar belakang direncanakan bersama Milestone 2.
+- Capture hanya berjalan saat aplikasi terlihat di layar (dilepas saat `onStop`). Foreground service untuk capture di latar belakang belum dibuat.
 
-## Cloudflare Worker (gateway)
+## Pengujian yang sudah dilakukan (Milestone 2)
+
+- 41 unit test JVM: transcriber (partial/final/endpoint/id), pipeline (urutan, latensi, dedup, kegagalan), downloader (resume HTTP Range, server tanpa Range, checksum salah, file sudah valid), pemotong kalimat, plus test Milestone 1.
+- Pemilihan model: benchmark streaming 20 ms dengan sherpa-onnx (Python, CPU PC) pada audio bersih dan simulasi "suara TV ke mikrofon" (band-limit, gema, noise 15 dB & 5 dB). Kroko: WER ±3% di semua kondisi, ±0,03× real-time, keluaran bertanda baca. Endpoint 0,6 s → kalimat final ±1 s setelah pembicara berhenti.
+- Binding Kotlin diambil dari tag v1.12.21 yang sama dengan library native; simbol JNI dicocokkan dengan `.so`; R8 release dicek tetap menyimpan kelas/field yang dibaca native.
+- File model yang diunduh identik (SHA-256) dengan model di APK demo resmi sherpa-onnx 1.12.21 untuk Kroko.
+- **Belum** diuji: berjalan di Galaxy Tab S9 Ultra, kecepatan di Snapdragon 8 Gen 2, ML Kit (butuh Play services), kualitas pada audio game/film sungguhan.
+
+## Cloudflare Worker (gateway, opsional — untuk opsi AI cloud nanti)
 
 ```bash
 cd worker
@@ -132,5 +169,5 @@ Variabel: `TRANSLATION_PROVIDER` (`openai`), `TRANSLATION_MODEL` (default `gpt-4
 
 ## Versi toolchain
 
-AGP 8.7.3 · Kotlin 2.0.21 · Gradle 8.11.1 · Compose BOM 2024.12.01 · compileSdk/targetSdk 35 · minSdk 34 · JDK 17.
+sherpa-onnx 1.12.21 (native diunduh & diverifikasi saat build) · ML Kit Translate 17.0.3 · AGP 8.7.3 · Kotlin 2.0.21 · Gradle 8.11.1 · Compose BOM 2024.12.01 · compileSdk/targetSdk 35 · minSdk 34 · JDK 17.
 Lint melaporkan versi dependensi yang lebih baru; peningkatan versi sebaiknya dilakukan sebagai langkah terpisah yang diuji.

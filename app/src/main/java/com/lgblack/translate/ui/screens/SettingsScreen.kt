@@ -43,6 +43,7 @@ import com.lgblack.translate.subtitle.SubtitleStyle
 import com.lgblack.translate.ui.LocalAppContainer
 import com.lgblack.translate.ui.components.BilingualSubtitle
 import com.lgblack.translate.ui.components.LGCard
+import com.lgblack.translate.ui.components.ModelSetupCard
 import com.lgblack.translate.ui.components.ScreenHeader
 import com.lgblack.translate.ui.components.SubtitleStage
 import kotlinx.coroutines.launch
@@ -103,11 +104,17 @@ fun SettingsScreen() {
                         }
                     }
                 }
+                ModelSetupCard(Modifier.fillMaxWidth(), showManage = true)
                 GatewayCard(settings.gatewayUrl) { scope.launch { c.settings.setGatewayUrl(it) } }
                 LGCard(Modifier.fillMaxWidth(), title = "Aplikasi") {
                     SwitchRow("Layar tetap menyala saat merekam", settings.keepScreenOn) {
                         scope.launch { c.settings.setKeepScreenOn(it) }
                     }
+                    Text(
+                        "Pengenalan suara: sherpa-onnx (Apache-2.0) dengan ${c.asrModels.spec.attribution}. " +
+                            "Terjemahan: Google ML Kit.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text("Versi ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -121,7 +128,7 @@ private fun GatewayCard(saved: String, onSave: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf(saved) }
     LaunchedEffect(saved) { text = saved }
     val valid = isValidGatewayUrl(text)
-    LGCard(Modifier.fillMaxWidth(), title = "Gateway AI (Cloudflare Worker)") {
+    LGCard(Modifier.fillMaxWidth(), title = "Gateway AI cloud (opsional, belum dipakai)") {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
@@ -136,7 +143,7 @@ private fun GatewayCard(saved: String, onSave: (String) -> Unit) {
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Koneksi ke gateway diaktifkan di Milestone 2.",
+                "Mode offline tidak membutuhkan gateway. Opsi AI cloud (terjemahan lebih natural) menyusul.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )

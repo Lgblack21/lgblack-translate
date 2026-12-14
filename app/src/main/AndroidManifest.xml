@@ -3,6 +3,8 @@
 
     <!-- Milestone 1: microphone / USB audio capture. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Milestone 2: one-time download of the offline speech + translation models. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Optional hardware: the app still installs on devices without these. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />

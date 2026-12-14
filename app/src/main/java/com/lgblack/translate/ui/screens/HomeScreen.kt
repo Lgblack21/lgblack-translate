@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
@@ -33,8 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lgblack.translate.audio.CaptureState
+import com.lgblack.translate.models.ModelState
 import com.lgblack.translate.hardware.UsbDeviceClassifier.Category
-import com.lgblack.translate.settings.AppSettings
 import com.lgblack.translate.ui.LocalAppContainer
 import com.lgblack.translate.ui.MicPermissionState
 import com.lgblack.translate.ui.components.LGCard
@@ -49,7 +48,6 @@ fun HomeScreen(permission: MicPermissionState, onOpenLive: () -> Unit) {
     val capture by c.audioEngine.state.collectAsStateWithLifecycle()
     val level by c.audioEngine.level.collectAsStateWithLifecycle()
     val usb by c.usbScanner.devices.collectAsStateWithLifecycle()
-    val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
     val elapsed = rememberElapsed(capture)
     val running = capture is CaptureState.Running
 
@@ -69,7 +67,7 @@ fun HomeScreen(permission: MicPermissionState, onOpenLive: () -> Unit) {
                     )
                     Text(
                         if (running) "Audio sedang ditangkap. Buka Live untuk melihat subtitle."
-                        else "Arahkan tablet ke speaker TV, lalu tekan Mulai Cepat.",
+                        else "Arahkan tablet ke speaker TV, lalu tekan Mulai Cepat. Terjemahan berjalan offline & gratis.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -94,12 +92,14 @@ fun HomeScreen(permission: MicPermissionState, onOpenLive: () -> Unit) {
             LGCard(Modifier.weight(1f), title = "Status sistem") {
                 val (captureText, captureTone) = capture.describe()
                 StatusRow(Icons.Rounded.Mic, "Input audio", captureText, captureTone)
+                val asr by c.asrModels.state.collectAsStateWithLifecycle()
+                val mt by c.translator.modelState.collectAsStateWithLifecycle()
+                val ready = asr == ModelState.Ready && mt == ModelState.Ready
                 StatusRow(
-                    Icons.Rounded.Cloud, "Gateway Cloudflare",
-                    if (settings.gatewayUrl.isBlank()) "Belum diatur" else "Diatur · belum terhubung",
-                    if (settings.gatewayUrl.isBlank()) StatusTone.IDLE else StatusTone.WARN,
+                    Icons.Rounded.Psychology, "Mesin AI offline (suara + terjemahan)",
+                    if (ready) "Siap" else "Model belum lengkap",
+                    if (ready) StatusTone.OK else StatusTone.WARN,
                 )
-                StatusRow(Icons.Rounded.Psychology, "Mesin AI (ASR + terjemahan)", "Milestone 2", StatusTone.IDLE)
                 val captureCards = usb.count { it.category == Category.CAPTURE_CARD_AV || it.category == Category.VIDEO_UVC }
                 StatusRow(
                     Icons.Rounded.Usb, "Capture card USB",

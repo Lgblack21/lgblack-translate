@@ -1,11 +1,9 @@
 package com.lgblack.translate.translation
 
 /**
- * Contract for context-aware English → Indonesian translation (Milestone 2).
- *
- * NOT IMPLEMENTED YET. The planned implementation calls the Worker's /v1/translate
- * endpoint, sending recent dialogue as [TranslationContext] so names, slang and gaming
- * terms stay consistent across lines.
+ * Contract for English → Indonesian translation. Implementations:
+ *  - [MlKitTranslationEngine]: offline, free (default).
+ *  - (later) a cloud LLM via the Cloudflare gateway, which can use [TranslationContext].
  */
 interface TranslationEngine {
     suspend fun translate(text: String, context: TranslationContext): TranslationResult
@@ -14,7 +12,7 @@ interface TranslationEngine {
 data class TranslationContext(
     val sourceLanguage: String = "en",
     val targetLanguage: String = "id",
-    /** Previous source/target pairs, oldest first. */
+    /** Previous source/target pairs, oldest first. Ignored by ML Kit, used by context-aware engines. */
     val history: List<Pair<String, String>> = emptyList(),
     /** e.g. "game", "movie", "tv" — lets the model pick register and terminology. */
     val domain: String = "game",

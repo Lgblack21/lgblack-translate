@@ -7,7 +7,9 @@ data class SubtitleLine(
     val translated: String?,
     val timestampMillis: Long,
     val origin: Origin,
+    /** Time from end-of-utterance detection to the translation being ready. */
     val latencyMillis: Long? = null,
+    val translationFailed: Boolean = false,
 ) {
     enum class Origin { SPEECH, OCR }
 }

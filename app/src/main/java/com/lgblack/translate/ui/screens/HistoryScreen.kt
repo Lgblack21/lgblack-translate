@@ -55,7 +55,7 @@ fun HistoryScreen() {
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(line.source, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(line.translated ?: "…", style = MaterialTheme.typography.titleMedium)
+                        Text(line.translated ?: if (line.translationFailed) "(terjemahan gagal)" else "…", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }

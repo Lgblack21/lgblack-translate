@@ -1,3 +1,7 @@
+import java.net.HttpURLConnection
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -14,6 +18,64 @@ fun secret(name: String): String? =
 
 val releaseKeystore = secret("LGBLACK_KEYSTORE_FILE")
 
+// ---------------------------------------------------------------------------------------------
+// sherpa-onnx native library (offline speech recognition).
+// The prebuilt Android JNI library is downloaded at build time from the official HuggingFace
+// mirror, verified against a pinned SHA-256, and only arm64-v8a is packaged (Galaxy Tab S9 Ultra).
+// The Kotlin bindings in src/main/java/com/k2fsa/sherpa/onnx are copied from the SAME version.
+// ---------------------------------------------------------------------------------------------
+val sherpaVersion = "1.12.21"
+val sherpaUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-libs/resolve/main/" +
+    "$sherpaVersion/sherpa-onnx-v$sherpaVersion-android-static-link-onnxruntime.tar.bz2"
+val sherpaSha256 = "bcac3714ba9520b97553504ef540adcd582fcf3fc83e27445d76ccbed15fc4aa"
+val sherpaArchive = File(gradle.gradleUserHomeDir, "caches/lgblack/sherpa-onnx-v$sherpaVersion-android.tar.bz2")
+val sherpaJniDir = layout.buildDirectory.dir("sherpa-onnx/jniLibs")
+
+fun sha256Of(f: File): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    f.inputStream().use { input ->
+        val buf = ByteArray(1 shl 16)
+        while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+    }
+    return md.digest().joinToString("") { "%02x".format(it) }
+}
+
+val downloadSherpaOnnx by tasks.registering {
+    description = "Downloads and verifies the sherpa-onnx Android JNI library."
+    outputs.file(sherpaArchive)
+    doLast {
+        if (sherpaArchive.isFile && sha256Of(sherpaArchive) == sherpaSha256) return@doLast
+        sherpaArchive.parentFile.mkdirs()
+        val tmp = File(sherpaArchive.path + ".part")
+        logger.lifecycle("Downloading sherpa-onnx $sherpaVersion native library…")
+        var lastError: Exception? = null
+        for (attempt in 1..4) {
+            try {
+                val conn = URI(sherpaUrl).toURL().openConnection() as HttpURLConnection
+                conn.connectTimeout = 30_000; conn.readTimeout = 60_000; conn.instanceFollowRedirects = true
+                conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                lastError = null; break
+            } catch (e: Exception) {
+                lastError = e; logger.warn("Download attempt $attempt failed: ${e.message}"); Thread.sleep(3000L * attempt)
+            }
+        }
+        lastError?.let { throw GradleException("Could not download $sherpaUrl", it) }
+        val actual = sha256Of(tmp)
+        if (actual != sherpaSha256) { tmp.delete(); throw GradleException("sherpa-onnx checksum mismatch: $actual") }
+        tmp.renameTo(sherpaArchive)
+    }
+}
+
+val extractSherpaOnnx by tasks.registering(Copy::class) {
+    dependsOn(downloadSherpaOnnx)
+    from(tarTree(resources.bzip2(sherpaArchive))) {
+        include("jniLibs/arm64-v8a/*.so")
+        eachFile { path = path.removePrefix("jniLibs/") }
+        includeEmptyDirs = false
+    }
+    into(sherpaJniDir)
+}
+
 android {
     namespace = "com.lgblack.translate"
     compileSdk = 35
@@ -23,9 +85,15 @@ android {
         minSdk = 34 // Android 14+ (Galaxy Tab S9 Ultra ships Android 13 → upgradable to 14/15)
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "0.1.0-m1"
+        versionName = "0.2.0-m2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // Galaxy Tab S9 Ultra (Snapdragon 8 Gen 2) is arm64; other ABIs would only add size.
+            abiFilters += "arm64-v8a"
+        }
     }
+
+    sourceSets["main"].jniLibs.srcDir(sherpaJniDir)
 
     signingConfigs {
         if (releaseKeystore != null) {
@@ -64,6 +132,14 @@ android {
         compose = true
         buildConfig = true
     }
+    lint {
+        // arm64-only on purpose (target device: Galaxy Tab S9 Ultra); not a ChromeOS app.
+        disable += "ChromeOsAbiSupport"
+    }
+    testOptions {
+        // Lets JVM unit tests run code that logs via android.util.Log (calls become no-ops).
+        unitTests.isReturnDefaultValues = true
+    }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -77,6 +153,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.mlkit.translate)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -88,3 +165,5 @@ dependencies {
 
     testImplementation(libs.junit)
 }
+
+tasks.named("preBuild") { dependsOn(extractSherpaOnnx) }

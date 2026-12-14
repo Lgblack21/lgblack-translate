@@ -40,11 +40,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lgblack.translate.audio.AudioInputDevice
 import com.lgblack.translate.audio.CaptureState
+import com.lgblack.translate.models.ModelState
+import com.lgblack.translate.session.PipelineState
+import com.lgblack.translate.ui.components.ModelSetupCard
 import com.lgblack.translate.settings.AppSettings
 import com.lgblack.translate.ui.LocalAppContainer
 import com.lgblack.translate.ui.MicPermissionState
@@ -142,11 +146,46 @@ private fun ControlPanel(permission: MicPermissionState) {
         }
     }
 
-    // Latency (honest: nothing to measure until Milestone 2)
-    LGCard(Modifier.fillMaxWidth(), title = "Latensi terjemahan") {
-        Text("— ms", style = MaterialTheme.typography.headlineSmall)
+    // AI engine + latency
+    val pipelineState by c.session.state.collectAsStateWithLifecycle()
+    val latency by c.session.pipeline.latency.collectAsStateWithLifecycle()
+    val pipelineError by c.session.pipeline.lastError.collectAsStateWithLifecycle()
+    val asrState by c.asrModels.state.collectAsStateWithLifecycle()
+    val mtState by c.translator.modelState.collectAsStateWithLifecycle()
+    val modelsReady = asrState == ModelState.Ready && mtState == ModelState.Ready
+
+    if (!modelsReady) ModelSetupCard(Modifier.fillMaxWidth())
+
+    LGCard(Modifier.fillMaxWidth(), title = "Mesin AI · offline") {
+        val (text, tone) = pipelineState.describe(modelsReady)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusDot(tone); Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
         Text(
-            "Diukur setelah mesin ASR + terjemahan terhubung (Milestone 2).",
+            "Suara: Kroko (sherpa-onnx) · Terjemahan: Google ML Kit",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        (pipelineState as? PipelineState.Error)?.let {
+            Text(it.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        pipelineError?.let {
+            Text("Terjemahan: $it", color = LGColors.Amber, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    LGCard(Modifier.fillMaxWidth(), title = "Latensi subtitle") {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(latency.lastMillis?.let { "$it ms" } ?: "— ms", style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f))
+            latency.averageMillis?.let {
+                Text("rata-rata $it ms · ${latency.count} kalimat", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Text(
+            "Diukur dari akhir kalimat terdeteksi sampai terjemahan tampil. Akhir kalimat sendiri " +
+                "terdeteksi ±1 detik setelah pembicara berhenti.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -224,6 +263,8 @@ private fun SubtitleArea(modifier: Modifier) {
     val c = LocalAppContainer.current
     val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
     val lines by c.history.lines.collectAsStateWithLifecycle()
+    val partial by c.session.pipeline.partialText.collectAsStateWithLifecycle()
+    val pipelineState by c.session.state.collectAsStateWithLifecycle()
     val latest = lines.firstOrNull()
 
     Box(
@@ -237,21 +278,46 @@ private fun SubtitleArea(modifier: Modifier) {
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.align(Alignment.TopStart).padding(20.dp),
         )
+        if (partial.isNotBlank()) {
+            // Live English hypothesis while the speaker is still talking.
+            Text(
+                partial,
+                style = MaterialTheme.typography.titleLarge,
+                fontStyle = FontStyle.Italic,
+                color = LGColors.GreenSoft,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 52.dp, start = 32.dp, end = 32.dp),
+            )
+        }
         if (latest != null) {
             SubtitleStage(settings.subtitleStyle, Modifier.fillMaxSize()) {
-                BilingualSubtitle(latest.source, latest.translated ?: "…", settings.subtitleStyle)
+                BilingualSubtitle(
+                    latest.source,
+                    when {
+                        latest.translated != null -> latest.translated
+                        latest.translationFailed -> "(terjemahan gagal)"
+                        else -> "…"
+                    },
+                    settings.subtitleStyle,
+                )
             }
-        } else {
+        } else if (partial.isBlank()) {
             Column(
                 Modifier.align(Alignment.Center).padding(48.dp).heightIn(min = 120.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Belum ada subtitle", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 Text(
-                    "Transkripsi Inggris dan terjemahan Indonesia akan tampil besar di sini setelah " +
-                        "mesin pengenalan ucapan terhubung (Milestone 2). Saat ini capture audio, level meter " +
-                        "dan deteksi suara sudah berfungsi.",
+                    if (pipelineState == PipelineState.Listening) "Mendengarkan…" else "Belum ada subtitle",
+                    style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+                )
+                Text(
+                    when (pipelineState) {
+                        PipelineState.Listening -> "Ucapan bahasa Inggris akan muncul di sini, lalu terjemahan Indonesianya."
+                        PipelineState.ModelsMissing -> "Unduh model offline di panel kiri untuk mengaktifkan subtitle."
+                        else -> "Tekan Start untuk mulai mendengarkan audio TV."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -259,4 +325,12 @@ private fun SubtitleArea(modifier: Modifier) {
             }
         }
     }
+}
+
+private fun PipelineState.describe(modelsReady: Boolean): Pair<String, StatusTone> = when (this) {
+    PipelineState.Idle -> (if (modelsReady) "Siap" else "Model belum diunduh") to (if (modelsReady) StatusTone.OK else StatusTone.IDLE)
+    PipelineState.ModelsMissing -> "Hanya level audio — model belum siap" to StatusTone.WARN
+    PipelineState.LoadingModel -> "Memuat model suara…" to StatusTone.WARN
+    PipelineState.Listening -> "Mendengarkan & menerjemahkan" to StatusTone.OK
+    is PipelineState.Error -> "Error mesin AI" to StatusTone.ERROR
 }
