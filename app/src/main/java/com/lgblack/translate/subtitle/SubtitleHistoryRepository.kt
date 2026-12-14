@@ -34,6 +34,19 @@ class SubtitleHistoryRepository(private val maxLines: Int = 500) {
         return accepted
     }
 
+    /**
+     * Replaces the line with [id] by `transform(line)` if it is still in the history.
+     * Never re-adds a line that was cleared meanwhile. Returns true if a line was updated.
+     */
+    fun update(id: String, transform: (SubtitleLine) -> SubtitleLine): Boolean {
+        var updated = false
+        _lines.update { current ->
+            val i = current.indexOfFirst { it.id == id }
+            if (i < 0) current else current.toMutableList().also { it[i] = transform(it[i]); updated = true }
+        }
+        return updated
+    }
+
     fun clear() {
         _lines.value = emptyList()
     }

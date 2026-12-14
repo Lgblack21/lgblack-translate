@@ -16,13 +16,24 @@ private val Context.dataStore by preferencesDataStore(name = "lgblack_settings")
 
 data class AppSettings(
     val subtitleStyle: SubtitleStyle = SubtitleStyle(),
-    /** Cloudflare Worker base URL, e.g. https://lgblack-gateway.<you>.workers.dev (Milestone 2). */
+    /** Cloudflare Worker base URL, e.g. https://lgblack-gateway.<you>.workers.dev. */
     val gatewayUrl: String = "",
+    val cloud: CloudAiSettings = CloudAiSettings(),
     val keepScreenOn: Boolean = true,
     val output: OutputSettings = OutputSettings(),
     val dubbing: DubbingSettings = DubbingSettings(),
     /** OCR looks for subtitles below this fraction of the frame height (0.55 = bottom 45 %). */
     val ocrRegionTop: Float = 0.55f,
+)
+
+/**
+ * Optional cloud AI (Claude Haiku via the Cloudflare gateway). ML Kit stays the instant,
+ * offline translation; Claude replaces it when its answer arrives.
+ * [appToken] is the gateway's APP_TOKEN — not a provider API key (those never leave Cloudflare).
+ */
+data class CloudAiSettings(
+    val enabled: Boolean = false,
+    val appToken: String = "",
 )
 
 /** Milestone 4: where else subtitles are shown. */
@@ -63,6 +74,10 @@ class SettingsRepository(private val context: Context) {
             ),
             gatewayUrl = p[GATEWAY_URL].orEmpty(),
             keepScreenOn = p[KEEP_SCREEN_ON] ?: true,
+            cloud = CloudAiSettings(
+                enabled = p[CLOUD_ENABLED] ?: false,
+                appToken = p[CLOUD_TOKEN].orEmpty(),
+            ),
             output = OutputSettings(
                 externalDisplay = p[OUT_EXTERNAL] ?: true,
                 webServer = p[OUT_WEB] ?: false,
@@ -107,6 +122,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setGatewayUrl(url: String) = context.dataStore.edit { it[GATEWAY_URL] = url.trim() }
 
+    suspend fun setCloudEnabled(value: Boolean) = context.dataStore.edit { it[CLOUD_ENABLED] = value }
+
+    suspend fun setAppToken(token: String) = context.dataStore.edit { it[CLOUD_TOKEN] = token.trim() }
+
     suspend fun setKeepScreenOn(value: Boolean) = context.dataStore.edit { it[KEEP_SCREEN_ON] = value }
 
     private companion object {
@@ -127,10 +146,12 @@ class SettingsRepository(private val context: Context) {
         val DUB_DUCK = booleanPreferencesKey("dub_duck")
         val DUB_MUTE_ASR = booleanPreferencesKey("dub_mute_asr")
         val OCR_TOP = floatPreferencesKey("ocr_region_top")
+        val CLOUD_ENABLED = booleanPreferencesKey("cloud_enabled")
+        val CLOUD_TOKEN = stringPreferencesKey("cloud_app_token")
     }
 }
 
-/** Basic validation used by the Settings screen; real connectivity is checked in Milestone 2. */
+/** Basic validation used by the Settings screen; "Tes koneksi" checks real connectivity. */
 fun isValidGatewayUrl(url: String): Boolean {
     val u = url.trim()
     if (u.isEmpty()) return true

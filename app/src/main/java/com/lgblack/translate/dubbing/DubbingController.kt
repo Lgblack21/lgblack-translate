@@ -59,7 +59,8 @@ class DubbingController(
                 if (!current.enabled) return@collect
                 // Oldest first so several lines arriving together are spoken in order.
                 for (line in lines.take(5).asReversed()) {
-                    if (line.translationFailed) continue
+                    // Wait for the cloud translation (or its fallback) so the better text is spoken once.
+                    if (line.translationFailed || line.awaitingCloud) continue
                     when (val d = policy.decide(line.id, line.translated, line.timestampMillis,
                         System.currentTimeMillis(), engine.pendingCount)) {
                         is DubbingQueuePolicy.Decision.Speak -> engine.speak(d.text, line.id, d.flush)

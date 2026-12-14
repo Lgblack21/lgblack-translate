@@ -3,12 +3,13 @@ main = "src/index.ts"
 compatibility_date = "2024-12-01"
 
 [vars]
-# Which provider handles translation. Currently implemented: "openai".
-TRANSLATION_PROVIDER = "openai"
-TRANSLATION_MODEL = "gpt-4o-mini"
+# Which provider handles translation: "anthropic" (default) or "openai".
+TRANSLATION_PROVIDER = "anthropic"
+TRANSLATION_MODEL = "claude-haiku-5-5"
 
 # Secrets (never commit these; set with `npx wrangler secret put <NAME>`):
-#   OPENAI_API_KEY  – provider key, stays on Cloudflare
+#   ANTHROPIC_API_KEY – Claude API key (console.anthropic.com), stays on Cloudflare
+#   OPENAI_API_KEY    – only if TRANSLATION_PROVIDER = "openai"
 #   APP_TOKEN       – shared token the Android app sends as "Authorization: Bearer <token>"
 
 # Milestone 2 storage (uncomment after `wrangler d1 create` / `wrangler kv namespace create`):

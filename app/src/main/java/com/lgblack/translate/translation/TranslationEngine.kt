@@ -3,7 +3,8 @@ package com.lgblack.translate.translation
 /**
  * Contract for English → Indonesian translation. Implementations:
  *  - [MlKitTranslationEngine]: offline, free (default).
- *  - (later) a cloud LLM via the Cloudflare gateway, which can use [TranslationContext].
+ *  - Cloud: Claude Haiku via the Cloudflare gateway, applied as a batch upgrade by
+ *    [com.lgblack.translate.translation.cloud.CloudTranslationRefiner].
  */
 interface TranslationEngine {
     suspend fun translate(text: String, context: TranslationContext): TranslationResult

@@ -1,4 +1,7 @@
 import type { ChatMessage } from '../translate.ts';
+import { ProviderError } from './errors.ts';
+
+export { ProviderError };
 
 /**
  * Calls the OpenAI Chat Completions API. Written against the public API contract;
@@ -18,10 +21,4 @@ export async function openAiTranslate(apiKey: string, model: string, messages: C
   const text = data.choices?.[0]?.message?.content?.trim();
   if (!text) throw new ProviderError('OpenAI returned an empty translation', 502);
   return text;
-}
-
-export class ProviderError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-  }
 }

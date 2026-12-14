@@ -53,6 +53,8 @@ class OcrController(
     private val translator: TranslationEngine,
     private val history: SubtitleHistoryRepository,
     private val scope: CoroutineScope,
+    /** True if the cloud refiner will improve new live-OCR lines. */
+    private val cloudPending: () -> Boolean = { false },
 ) {
     private val _image = MutableStateFlow<ImageOcrState>(ImageOcrState.Idle)
     val image: StateFlow<ImageOcrState> = _image.asStateFlow()
@@ -161,6 +163,8 @@ class OcrController(
                 timestampMillis = System.currentTimeMillis(),
                 origin = SubtitleLine.Origin.OCR,
                 latencyMillis = latency,
+                provider = SubtitleLine.PROVIDER_MLKIT,
+                awaitingCloud = cloudPending(),
             )
         )
     }

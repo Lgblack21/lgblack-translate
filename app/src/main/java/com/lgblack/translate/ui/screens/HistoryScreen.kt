@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lgblack.translate.subtitle.SubtitleLine
 import com.lgblack.translate.ui.LocalAppContainer
 import com.lgblack.translate.ui.components.LGCard
 import com.lgblack.translate.ui.components.ScreenHeader
@@ -41,7 +42,7 @@ fun HistoryScreen() {
                 Text("Riwayat masih kosong", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Setiap kalimat yang dikenali dan diterjemahkan akan tercatat di sini, " +
-                        "dimulai saat pipeline AI aktif di Milestone 2.",
+                        "saat Live atau OCR Live berjalan.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -51,7 +52,13 @@ fun HistoryScreen() {
                     LGCard(Modifier.fillMaxWidth()) {
                         Text(
                             "${timeFormat.format(Date(line.timestampMillis))} · ${line.origin}" +
-                                (line.latencyMillis?.let { " · $it ms" } ?: ""),
+                                (line.latencyMillis?.let { " · $it ms" } ?: "") +
+                                when {
+                                    line.awaitingCloud -> " · menunggu Claude…"
+                                    line.provider == SubtitleLine.PROVIDER_CLOUD -> " · Claude"
+                                    line.provider == SubtitleLine.PROVIDER_MLKIT -> " · ML Kit"
+                                    else -> ""
+                                },
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(line.source, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -156,16 +156,28 @@ private fun ControlPanel(permission: MicPermissionState) {
 
     if (!modelsReady) ModelSetupCard(Modifier.fillMaxWidth())
 
-    LGCard(Modifier.fillMaxWidth(), title = "Mesin AI · offline") {
+    val cloud by c.cloud.status.collectAsStateWithLifecycle()
+    LGCard(Modifier.fillMaxWidth(), title = if (cloud.enabled) "Mesin AI · offline + Claude" else "Mesin AI · offline") {
         val (text, tone) = pipelineState.describe(modelsReady)
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusDot(tone); Spacer(Modifier.width(8.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
         Text(
-            "Suara: Kroko (sherpa-onnx) · Terjemahan: Google ML Kit",
+            "Suara: Kroko (sherpa-onnx) · Terjemahan: Google ML Kit" +
+                if (cloud.enabled) ", lalu diperhalus Claude Haiku" else "",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (cloud.enabled) {
+            val msg = when {
+                !cloud.configured -> "Claude: URL/token gateway belum diisi (Pengaturan) — memakai ML Kit"
+                cloud.lastError != null -> "Claude: ${cloud.lastError} — sementara memakai ML Kit"
+                cloud.translatedLines > 0 -> "Claude: ${cloud.translatedLines} baris · rata-rata ${cloud.averageMillis ?: 0} ms setelah baris muncul"
+                else -> "Claude: siap"
+            }
+            Text(msg, style = MaterialTheme.typography.bodySmall,
+                color = if (cloud.lastError != null || !cloud.configured) LGColors.Amber else LGColors.GreenSoft)
+        }
         (pipelineState as? PipelineState.Error)?.let {
             Text(it.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }

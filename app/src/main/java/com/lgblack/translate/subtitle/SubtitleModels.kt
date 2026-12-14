@@ -10,7 +10,16 @@ data class SubtitleLine(
     /** Time from end-of-utterance detection to the translation being ready. */
     val latencyMillis: Long? = null,
     val translationFailed: Boolean = false,
+    /** Which engine produced [translated]: [PROVIDER_MLKIT] or [PROVIDER_CLOUD]. */
+    val provider: String? = null,
+    /** True while a better cloud (Claude) translation has been requested for this line. */
+    val awaitingCloud: Boolean = false,
 ) {
+    companion object {
+        const val PROVIDER_MLKIT = "mlkit"
+        const val PROVIDER_CLOUD = "claude"
+    }
+
     enum class Origin { SPEECH, OCR }
 }
 

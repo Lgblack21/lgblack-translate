@@ -1,6 +1,6 @@
 {
   "name": "lgblack-gateway",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Secure AI gateway for LGBlack Translate (Cloudflare Worker)",
   "type": "module",
@@ -8,12 +8,15 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --test test/translate.test.ts"
+    "test": "node --experimental-strip-types --no-warnings --test test/translate.test.ts test/gateway.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241205.0",
     "@types/node": "^22.20.8",
     "typescript": "^5.7.2",
     "wrangler": "^3.95.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
   }
 }

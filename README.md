@@ -15,15 +15,16 @@ PS5 / TV → tangkap audio/video → kenali bahasa Inggris → terjemahkan ke In
 | **2 — Terjemahan live (offline, gratis)** | ASR streaming on-device (sherpa-onnx + Kroko EN), terjemahan on-device (Google ML Kit EN→ID), subtitle parsial + bilingual final, riwayat, latensi nyata, unduh model terverifikasi SHA-256 | ✅ |
 | **3 — OCR** | ML Kit Text Recognition (offline): OCR gambar/screenshot (Photo Picker) dengan kotak teks di atas gambar; OCR live dari kamera atau capture card UVC (CameraX) dengan area subtitle yang bisa diatur, deduplikasi baris stabil, terjemahan EN→ID, masuk riwayat | ✅ |
 | **4 — Output TV / layar eksternal** | Subtitle di layar eksternal (Android Presentation, mis. Samsung DeX/HDMI out); server web lokal → buka `http://<ip-tablet>:8765` di browser Smart TV (SSE + fallback polling); daftar kamera/capture card | ✅ |
+| **Opsional — AI cloud** | Claude Haiku 5.5 lewat Cloudflare Worker milik Anda: terjemahan ML Kit tampil seketika lalu diganti hasil Claude yang lebih natural (berkonteks, per batch); gagal/saldo habis → otomatis tetap ML Kit | ✅ kode + test (Worker diuji dengan SDK resmi & jaringan tiruan). **Belum diuji dengan API key asli.** |
 | **5 — Dubbing AI** | TTS Indonesia bawaan perangkat (offline jika suara terpasang), pilihan suara, kecepatan & nada, *audio ducking* aplikasi lain, antrean anti-telat, mikrofon dibisukan saat TTS bicara agar tidak menerjemahkan suaranya sendiri | ✅ |
 
 ✅ = diimplementasikan, dikompilasi, unit test & lint lulus, APK dibangun di CI. **Belum ada satu pun yang diuji di Galaxy Tab S9 Ultra fisik** (lingkungan build tidak punya perangkat/emulator). Lihat *Pengujian* dan *Keterbatasan*.
 
-Tidak dibuat (sengaja / di luar jangkauan): terjemahan cloud (LLM) di aplikasi — Worker sudah ada tetapi aplikasi memakai AI offline; overlay di atas aplikasi lain / MediaProjection; foreground service untuk capture di latar belakang; bypass HDCP/DRM (tidak akan pernah).
+Tidak dibuat (sengaja / di luar jangkauan): overlay di atas aplikasi lain / MediaProjection; foreground service untuk capture di latar belakang; bypass HDCP/DRM (tidak akan pernah).
 
 ## Bagaimana "AI"-nya bekerja
 
-Semua model AI berjalan **di tablet, gratis, tanpa API key**:
+Secara bawaan semua model AI berjalan **di tablet, gratis, tanpa API key**:
 
 | Tugas | Model | Ukuran | Butuh internet? |
 |---|---|---|---|
@@ -31,6 +32,9 @@ Semua model AI berjalan **di tablet, gratis, tanpa API key**:
 | Teks Inggris → Indonesia | Google ML Kit Translate | ±30 MB | Hanya untuk unduh pertama |
 | Teks di layar (OCR) | Google ML Kit Text Recognition (dibundel di APK) | — | Tidak |
 | Suara Indonesia (dubbing) | Mesin TTS perangkat (Samsung/Google) | paket suara `id-ID` | Tidak, jika paket suara offline terpasang |
+| *(opsional)* Terjemahan lebih natural | Claude Haiku 5.5 (Anthropic) via Cloudflare Worker Anda | — | Ya; bayar per pemakaian (sangat kecil) |
+
+Alur AI cloud: baris subtitle → ML Kit (instan, tampil) → dikumpulkan per batch (maks. 6 baris, 1 permintaan berjalan) + 6 pasang kalimat sebelumnya sebagai konteks → `POST /v1/translate` ke Worker (token aplikasi) → Worker memanggil Claude Haiku 5.5 dengan *structured output* `{"translations": [...]}` → teks Claude menggantikan ML Kit (label "Claude" di Riwayat). Error, saldo habis, atau baris yang menunggu >10 detik → teks ML Kit dipertahankan dan permintaan cloud dijeda 30 detik. Dubbing menunggu teks final agar tidak membaca dua kali. API key Claude hanya ada di Cloudflare.
 
 ## Arsitektur
 
@@ -52,6 +56,7 @@ app/src/main/java/com/lgblack/translate/
 ├── translation/                              # C. Translation Engine
 │   ├── MlKitTranslationEngine.kt             #   ML Kit EN→ID offline
 │   └── SentenceSegmenter.kt                  #   potong kalimat panjang (pure, diuji)
+│   └── cloud/                                #   klien gateway + CloudTranslationRefiner (ML Kit → Claude, diuji)
 ├── models/                                   # unduh + verifikasi model (resume, SHA-256)
 ├── ocr/                                      # D. OCR: ML Kit, area subtitle, tracker dedup (pure, diuji)
 ├── subtitle/                                 # E. Subtitle Engine: model, gaya, riwayat + dedup
@@ -150,11 +155,23 @@ Di **Perangkat → Output subtitle**:
 **Dubbing** → aktifkan → pilih suara, kecepatan, nada → **Tes suara**. Saat Live/OCR berjalan, setiap terjemahan baru dibacakan. Jika antrean tertinggal, kalimat lama dilewati supaya tetap sinkron. Disarankan memakai earphone/Bluetooth; mikrofon otomatis "dibisukan" selama TTS bicara. Jika suara Indonesia belum ada: Settings Android → *General management → Text-to-speech* → unduh bahasa Indonesia.
 
 ### 6. Pengaturan
-Ukuran font, opasitas, posisi subtitle, tampilkan teks Inggris, layar tetap menyala, URL gateway (opsional, belum dipakai).
+Ukuran font, opasitas, posisi subtitle, tampilkan teks Inggris, layar tetap menyala, AI cloud.
+
+### 7. (Opsional) Terjemahan lebih natural dengan Claude Haiku
+Biaya kira-kira **±US$0,06 (±Rp1.000) per 2 jam** dialog (perkiraan kasar dengan harga Claude Haiku 5.5 US$0,10 / US$0,50 per 1 juta token masuk/keluar; cek harga terbaru di situs Anthropic). Semua langkah bisa dari browser HP/tablet:
+
+1. **API key Claude** — buka console.anthropic.com → daftar → *Billing*: isi saldo (prabayar; matikan *auto-reload* agar tagihan tidak bisa melebihi saldo; bisa juga pasang *spend limit*) → *API Keys* → *Create Key* → salin (`sk-ant-…`).
+2. **Token aplikasi** — buat teks acak panjang (mis. 40 karakter dari password generator). Ini `APP_TOKEN`; nanti diisi juga di aplikasi.
+3. **Cloudflare** (gratis) — daftar di dash.cloudflare.com → buka *Workers & Pages* sekali (untuk membuat subdomain `<nama>.workers.dev`) → salin **Account ID** → *My Profile → API Tokens → Create Token* → template **Edit Cloudflare Workers** → salin token.
+4. **Secret GitHub** — repo ini → *Settings → Secrets and variables → Actions → New repository secret*: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY`, `APP_TOKEN`.
+5. **Deploy** — tab *Actions* → **Deploy gateway** → *Run workflow*. Setelah hijau, buka `https://lgblack-gateway.<nama>.workers.dev/health` → harus `"providerConfigured":true,"authConfigured":true`.
+6. **Di aplikasi** — *Pengaturan → AI cloud*: isi URL Worker + token → **Simpan** → **Tes koneksi** (menerjemahkan satu kalimat contoh) → aktifkan **Gunakan Claude Haiku**.
+
+Selama Live/OCR Live berjalan, kartu *Mesin AI* menampilkan jumlah baris yang diterjemahkan Claude dan rata-rata waktunya; *Riwayat* menandai tiap baris "Claude" atau "ML Kit". Catatan: teks subtitle dikirim ke Anthropic lewat Cloudflare — jangan aktifkan untuk percakapan pribadi.
 
 ### Keterbatasan (jujur)
 - Belum diuji di tablet fisik; kecepatan nyata di Snapdragon 8 Gen 2 belum diukur.
-- ML Kit menerjemahkan per kalimat tanpa konteks; slang/idiom game bisa terdengar kaku.
+- ML Kit menerjemahkan per kalimat tanpa konteks; slang/idiom game bisa terdengar kaku (aktifkan Claude Haiku untuk hasil lebih natural).
 - Model suara hanya bahasa Inggris; musik/efek keras dan dialog bertumpuk menurunkan akurasi.
 - Capture/OCR berhenti saat aplikasi keluar dari layar (belum ada foreground service). Aplikasi tidak bisa membaca layar aplikasi lain.
 - Video capture card hanya bisa dipakai jika Android mengenalinya sebagai kamera eksternal (bergantung firmware tablet); jika tidak, gunakan audionya saja atau kamera belakang yang diarahkan ke TV.
@@ -166,33 +183,36 @@ Ukuran font, opasitas, posisi subtitle, tampilkan teks Inggris, layar tetap meny
 
 ## Pengujian yang sudah dilakukan
 
-- 58 unit test JVM: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
+- Gateway Claude: 11 test Node — validasi permintaan, prompt batch, validasi jawaban, auth, dan uji ujung-ke-ujung handler Worker memakai **SDK resmi Anthropic** dengan jaringan tiruan (bentuk request ke `/v1/messages`, model, structured output, tanpa parameter sampling; refusal, jumlah baris salah, 402 saldo habis, 429 rate limit). Bundling Worker dicek dengan `wrangler deploy --dry-run`.
+- Aplikasi: 10 test klien gateway & refiner (penggantian ML Kit→Claude, batch berurutan, konteks, fallback saat error + jeda, penyelamatan saat ML Kit gagal, baris basi, nonaktif). **Belum diuji dengan API key / Cloudflare asli.**
+- 58 unit test JVM lainnya: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
 - Lint 0 error; `assembleDebug` + `assembleRelease` (R8) sukses; CI GitHub Actions.
 - Halaman TV dites di Chromium headless dengan server tiruan: mode SSE dan polling, update live, 0 error JS.
 - Model ASR dipilih lewat benchmark (Kroko: WER ±3% pada audio bersih & simulasi suara TV 15/5 dB, ±0,03× real-time); binding Kotlin sherpa-onnx cocok dengan native v1.12.21; file model identik dengan demo resmi.
 - **Belum** diuji: semua hal yang butuh perangkat nyata — tablet, kamera/UVC, ML Kit di Play services, TTS, layar eksternal, TV di LAN.
 
-## Cloudflare Worker (gateway, opsional — untuk opsi AI cloud nanti)
+## Cloudflare Worker (gateway AI cloud)
+
+Cara termudah: workflow **Deploy gateway** (lihat *Penggunaan → 7*). Cara manual dari PC:
 
 ```bash
 cd worker
 npm install
 npm run typecheck && npm test
 npx wrangler login
-npx wrangler secret put OPENAI_API_KEY   # key provider, hanya di Cloudflare
-npx wrangler secret put APP_TOKEN        # token acak panjang untuk aplikasi
-npm run deploy                           # → https://lgblack-gateway.<akun>.workers.dev
+npx wrangler deploy                         # → https://lgblack-gateway.<akun>.workers.dev
+npx wrangler secret put ANTHROPIC_API_KEY   # key Claude, hanya di Cloudflare
+npx wrangler secret put APP_TOKEN           # token acak panjang, juga diisi di aplikasi
 ```
 
-| Endpoint | Status |
+| Endpoint | Keterangan |
 |---|---|
-| `GET /health` | ✅ status konfigurasi (tanpa membuka secret) |
-| `POST /v1/translate` | ✅ validasi, auth Bearer, prompt kontekstual → OpenAI Chat Completions. Diuji lokal untuk auth/validasi/error; **panggilan ke OpenAI belum diuji dengan key asli** |
-| `GET /v1/stream` | ⏳ 501 — belum dibuat (aplikasi memakai ASR offline) |
+| `GET /health` | status konfigurasi (provider, model, key/token terpasang atau tidak — tanpa membuka secret) |
+| `POST /v1/translate` | auth `Authorization: Bearer <APP_TOKEN>`; body `{"lines": ["…", …] (1–8), "context": {"history": [{"source","target"}], "domain", "glossary"}}` → `{"translations": [...]}`. Error: `401 unauthorized`, `402 credits_exhausted`, `429 rate_limited`, `422 refused`, `503 provider_not_configured` |
 
-Variabel: `TRANSLATION_PROVIDER` (`openai`), `TRANSLATION_MODEL` (default `gpt-4o-mini`), secret `OPENAI_API_KEY`, `APP_TOKEN`. Skema D1 ada di `worker/schema.sql`; binding D1/KV disiapkan (dikomentari) di `wrangler.toml`.
+Variabel (`wrangler.toml`): `TRANSLATION_PROVIDER` = `anthropic` (default) atau `openai`; `TRANSLATION_MODEL` = `claude-haiku-5-5`. Secret: `ANTHROPIC_API_KEY` (atau `OPENAI_API_KEY`), `APP_TOKEN`. Panggilan Claude: effort `low`, structured output JSON schema, timeout 15 s, 1 retry. Jika token aplikasi bocor, ganti `APP_TOKEN` (jalankan ulang workflow) lalu perbarui di aplikasi.
 
 ## Versi toolchain
 
-sherpa-onnx 1.12.21 (native diunduh & diverifikasi saat build) · ML Kit Translate 17.0.3 · ML Kit Text Recognition 16.0.1 · CameraX 1.4.1 · AGP 8.7.3 · Kotlin 2.0.21 · Gradle 8.11.1 · Compose BOM 2024.12.01 · compileSdk/targetSdk 35 · minSdk 34 · JDK 17.
+sherpa-onnx 1.12.21 (native diunduh & diverifikasi saat build) · Anthropic TypeScript SDK 1.20 (Worker) · ML Kit Translate 17.0.3 · ML Kit Text Recognition 16.0.1 · CameraX 1.4.1 · AGP 8.7.3 · Kotlin 2.0.21 · Gradle 8.11.1 · Compose BOM 2024.12.01 · compileSdk/targetSdk 35 · minSdk 34 · JDK 17.
 Lint melaporkan versi dependensi yang lebih baru; peningkatan versi sebaiknya dilakukan sebagai langkah terpisah yang diuji.

@@ -37,6 +37,8 @@ class SubtitlePipeline(
     private val nanoTime: () -> Long = System::nanoTime,
     private val wallClock: () -> Long = System::currentTimeMillis,
     private val contextSize: Int = 6,
+    /** Asked when a line is ready: true if the cloud refiner will improve it (see CloudTranslationRefiner). */
+    private val cloudPending: () -> Boolean = { false },
 ) {
     private val _partial = MutableStateFlow("")
     val partialText: StateFlow<String> = _partial.asStateFlow()
@@ -59,7 +61,14 @@ class SubtitlePipeline(
                 try {
                     val r = translator.translate(line.source, TranslationContext(history = context.toList()))
                     val latency = (nanoTime() - job.endNanos) / 1_000_000
-                    history.add(line.copy(translated = r.text, latencyMillis = latency))
+                    history.add(
+                        line.copy(
+                            translated = r.text,
+                            latencyMillis = latency,
+                            provider = SubtitleLine.PROVIDER_MLKIT,
+                            awaitingCloud = cloudPending(),
+                        )
+                    )
                     _latency.value = _latency.value.add(latency)
                     _lastError.value = null
                     context.addLast(line.source to r.text)
@@ -68,7 +77,7 @@ class SubtitlePipeline(
                     throw e
                 } catch (e: Exception) {
                     AppLog.e(TAG, "Translation failed for ${line.id}", e)
-                    history.add(line.copy(translationFailed = true))
+                    history.add(line.copy(translationFailed = true, awaitingCloud = cloudPending()))
                     _lastError.value = e.message ?: "Terjemahan gagal"
                 }
             }

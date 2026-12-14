@@ -46,8 +46,9 @@ class TranslationSessionController(
     private val scope: CoroutineScope,
     /** True while the Indonesian dub is playing: recognition hears silence instead of the mic. */
     private val recognitionMuted: StateFlow<Boolean> = MutableStateFlow(false),
+    cloudPending: () -> Boolean = { false },
 ) {
-    val pipeline = SubtitlePipeline(translator, history)
+    val pipeline = SubtitlePipeline(translator, history, cloudPending = cloudPending)
 
     private val _state = MutableStateFlow<PipelineState>(PipelineState.Idle)
     val state: StateFlow<PipelineState> = _state.asStateFlow()
