@@ -130,6 +130,8 @@ Membuat keystore: `keytool -genkeypair -v -keystore release.jks -keyalg RSA -key
 
 Alternatif via komputer: aktifkan *Developer options → USB debugging*, lalu `adb install -r app-debug.apk`.
 
+**Update ke versi baru:** cukup pasang APK debug yang baru di atas yang lama (*Update/Perbarui*) — tidak perlu hapus aplikasi, pengaturan & model tetap ada. Mulai v0.7.0 semua APK debug ditandatangani kunci tetap (`app/signing/`). Versi sebelum itu memakai kunci acak per build, jadi **satu kali** saat pindah dari versi ≤0.6.0 aplikasi lama harus dihapus dulu.
+
 Log diagnosa: `adb logcat | grep LGB/`
 
 ## Penggunaan
@@ -153,6 +155,9 @@ Di **Perangkat → Output subtitle**:
 
 ### 5. Dubbing Indonesia
 **Dubbing** → aktifkan → pilih suara, kecepatan, nada → **Tes suara**. Saat Live/OCR berjalan, setiap terjemahan baru dibacakan. Jika antrean tertinggal, kalimat lama dilewati supaya tetap sinkron. Disarankan memakai earphone/Bluetooth; mikrofon otomatis "dibisukan" selama TTS bicara. Jika suara Indonesia belum ada: Settings Android → *General management → Text-to-speech* → unduh bahasa Indonesia.
+
+### 5b. Layar penuh
+**Live → Layar penuh (subtitle saja)**: subtitle besar di layar hitam tanpa sidebar, tombol, dan status bar. Ketuk layar untuk memunculkan Start/Stop dan **Keluar** (atau tekan Back). Cocok saat tablet ditaruh di bawah TV sambil main PS5.
 
 ### 6. Pengaturan
 Ukuran font, opasitas, posisi subtitle, tampilkan teks Inggris, layar tetap menyala, AI cloud.

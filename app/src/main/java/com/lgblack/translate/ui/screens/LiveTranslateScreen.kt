@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,7 +64,7 @@ import com.lgblack.translate.translation.cloud.CloudUsageSummary
 import com.lgblack.translate.ui.theme.LGColors
 
 @Composable
-fun LiveTranslateScreen(permission: MicPermissionState) {
+fun LiveTranslateScreen(permission: MicPermissionState, onFullscreen: () -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(24.dp)) {
         if (maxWidth >= 840.dp) {
             // Landscape tablet / gaming layout: controls left, large subtitles right.
@@ -71,7 +72,7 @@ fun LiveTranslateScreen(permission: MicPermissionState) {
                 Column(
                     Modifier.width(380.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) { ControlPanel(permission) }
+                ) { ControlPanel(permission, onFullscreen) }
                 SubtitleArea(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
@@ -80,14 +81,14 @@ fun LiveTranslateScreen(permission: MicPermissionState) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SubtitleArea(Modifier.fillMaxWidth().height(360.dp))
-                ControlPanel(permission)
+                ControlPanel(permission, onFullscreen)
             }
         }
     }
 }
 
 @Composable
-private fun ControlPanel(permission: MicPermissionState) {
+private fun ControlPanel(permission: MicPermissionState, onFullscreen: () -> Unit) {
     val c = LocalAppContainer.current
     val capture by c.audioEngine.state.collectAsStateWithLifecycle()
     val level by c.audioEngine.level.collectAsStateWithLifecycle()
@@ -108,6 +109,15 @@ private fun ControlPanel(permission: MicPermissionState) {
             Icon(if (running) Icons.Rounded.Stop else Icons.Rounded.Mic, null, Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
             Text(if (running) "Stop" else "Start", style = MaterialTheme.typography.titleLarge)
+        }
+        OutlinedButton(
+            onClick = onFullscreen,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Icon(Icons.Rounded.Fullscreen, null, Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Layar penuh (subtitle saja)")
         }
         val (text, tone) = capture.describe()
         Row(verticalAlignment = Alignment.CenterVertically) {

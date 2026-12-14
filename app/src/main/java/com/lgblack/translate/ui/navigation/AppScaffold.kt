@@ -19,6 +19,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,6 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import com.lgblack.translate.ui.rememberMicPermissionState
 import com.lgblack.translate.ui.screens.DevicesScreen
 import com.lgblack.translate.ui.screens.DubbingScreen
+import com.lgblack.translate.ui.screens.FullscreenSubtitleScreen
 import com.lgblack.translate.ui.screens.HistoryScreen
 import com.lgblack.translate.ui.screens.HomeScreen
 import com.lgblack.translate.ui.screens.LiveTranslateScreen
@@ -42,6 +46,12 @@ fun AppScaffold() {
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     val permission = rememberMicPermissionState()
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+
+    if (fullscreen) {
+        FullscreenSubtitleScreen(permission) { fullscreen = false }
+        return
+    }
 
     fun go(d: Destination) = nav.navigate(d.route) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -84,7 +94,7 @@ fun AppScaffold() {
                 exitTransition = { fadeOut() },
             ) {
                 composable(Destination.Home.route) { HomeScreen(permission) { go(Destination.Live) } }
-                composable(Destination.Live.route) { LiveTranslateScreen(permission) }
+                composable(Destination.Live.route) { LiveTranslateScreen(permission) { fullscreen = true } }
                 composable(Destination.Ocr.route) { OcrScreen() }
                 composable(Destination.Dubbing.route) { DubbingScreen() }
                 composable(Destination.History.route) { HistoryScreen() }

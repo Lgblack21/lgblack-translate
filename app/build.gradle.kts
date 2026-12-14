@@ -85,7 +85,7 @@ android {
         minSdk = 34 // Android 14+ (Galaxy Tab S9 Ultra ships Android 13 → upgradable to 14/15)
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "0.6.0"
+        versionName = "0.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // Galaxy Tab S9 Ultra (Snapdragon 8 Gen 2) is arm64; other ABIs would only add size.
@@ -96,6 +96,13 @@ android {
     sourceSets["main"].jniLibs.srcDir(sherpaJniDir)
 
     signingConfigs {
+        // Fixed, public debug key so CI debug APKs update in place (see app/signing/README.md).
+        getByName("debug") {
+            storeFile = file("signing/lgblack-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = file(releaseKeystore)
@@ -109,6 +116,7 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = true
