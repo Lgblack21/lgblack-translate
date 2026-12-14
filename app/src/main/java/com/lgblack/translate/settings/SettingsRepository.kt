@@ -19,6 +19,30 @@ data class AppSettings(
     /** Cloudflare Worker base URL, e.g. https://lgblack-gateway.<you>.workers.dev (Milestone 2). */
     val gatewayUrl: String = "",
     val keepScreenOn: Boolean = true,
+    val output: OutputSettings = OutputSettings(),
+    val dubbing: DubbingSettings = DubbingSettings(),
+    /** OCR looks for subtitles below this fraction of the frame height (0.55 = bottom 45 %). */
+    val ocrRegionTop: Float = 0.55f,
+)
+
+/** Milestone 4: where else subtitles are shown. */
+data class OutputSettings(
+    val externalDisplay: Boolean = true,
+    val webServer: Boolean = false,
+    val webPort: Int = 8765,
+)
+
+/** Milestone 5: Indonesian voice dubbing. */
+data class DubbingSettings(
+    val enabled: Boolean = false,
+    /** Android TTS voice name; empty = engine default for id-ID. */
+    val voiceName: String = "",
+    val speechRate: Float = 1.1f,
+    val pitch: Float = 1.0f,
+    /** Lower other apps' audio on the tablet while speaking. */
+    val duckOtherAudio: Boolean = true,
+    /** Feed silence to speech recognition while the dub plays, so the mic does not hear it. */
+    val muteRecognitionWhileSpeaking: Boolean = true,
 )
 
 /**
@@ -39,8 +63,39 @@ class SettingsRepository(private val context: Context) {
             ),
             gatewayUrl = p[GATEWAY_URL].orEmpty(),
             keepScreenOn = p[KEEP_SCREEN_ON] ?: true,
+            output = OutputSettings(
+                externalDisplay = p[OUT_EXTERNAL] ?: true,
+                webServer = p[OUT_WEB] ?: false,
+                webPort = p[OUT_WEB_PORT] ?: 8765,
+            ),
+            dubbing = DubbingSettings(
+                enabled = p[DUB_ENABLED] ?: false,
+                voiceName = p[DUB_VOICE].orEmpty(),
+                speechRate = p[DUB_RATE] ?: 1.1f,
+                pitch = p[DUB_PITCH] ?: 1.0f,
+                duckOtherAudio = p[DUB_DUCK] ?: true,
+                muteRecognitionWhileSpeaking = p[DUB_MUTE_ASR] ?: true,
+            ),
+            ocrRegionTop = p[OCR_TOP] ?: 0.55f,
         )
     }
+
+    suspend fun updateOutput(o: OutputSettings) = context.dataStore.edit { p ->
+        p[OUT_EXTERNAL] = o.externalDisplay
+        p[OUT_WEB] = o.webServer
+        p[OUT_WEB_PORT] = o.webPort.coerceIn(1024, 65535)
+    }
+
+    suspend fun updateDubbing(d: DubbingSettings) = context.dataStore.edit { p ->
+        p[DUB_ENABLED] = d.enabled
+        p[DUB_VOICE] = d.voiceName
+        p[DUB_RATE] = d.speechRate.coerceIn(0.5f, 2.0f)
+        p[DUB_PITCH] = d.pitch.coerceIn(0.5f, 2.0f)
+        p[DUB_DUCK] = d.duckOtherAudio
+        p[DUB_MUTE_ASR] = d.muteRecognitionWhileSpeaking
+    }
+
+    suspend fun setOcrRegionTop(v: Float) = context.dataStore.edit { it[OCR_TOP] = v.coerceIn(0f, 0.9f) }
 
     suspend fun updateSubtitleStyle(style: SubtitleStyle) = context.dataStore.edit { p ->
         p[SOURCE_FONT] = style.sourceFontSp.coerceIn(SubtitleStyle.MIN_FONT_SP, SubtitleStyle.MAX_FONT_SP)
@@ -62,6 +117,16 @@ class SettingsRepository(private val context: Context) {
         val SHOW_SOURCE = booleanPreferencesKey("subtitle_show_source")
         val GATEWAY_URL = stringPreferencesKey("gateway_url")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val OUT_EXTERNAL = booleanPreferencesKey("out_external_display")
+        val OUT_WEB = booleanPreferencesKey("out_web_server")
+        val OUT_WEB_PORT = intPreferencesKey("out_web_port")
+        val DUB_ENABLED = booleanPreferencesKey("dub_enabled")
+        val DUB_VOICE = stringPreferencesKey("dub_voice")
+        val DUB_RATE = floatPreferencesKey("dub_rate")
+        val DUB_PITCH = floatPreferencesKey("dub_pitch")
+        val DUB_DUCK = booleanPreferencesKey("dub_duck")
+        val DUB_MUTE_ASR = booleanPreferencesKey("dub_mute_asr")
+        val OCR_TOP = floatPreferencesKey("ocr_region_top")
     }
 }
 

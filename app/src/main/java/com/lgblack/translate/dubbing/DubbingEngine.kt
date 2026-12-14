@@ -1,14 +1,11 @@
 package com.lgblack.translate.dubbing
 
-/**
- * Contract for Indonesian voice dubbing (Milestone 5).
- * NOT IMPLEMENTED YET. Planned backends: Android TextToSpeech (offline, id-ID) and a
- * Worker-proxied cloud TTS voice.
- */
+/** Contract for Indonesian voice dubbing. Implemented by [AndroidTtsDubbingEngine]. */
 interface DubbingEngine {
     suspend fun availableVoices(): List<DubbingVoice>
-    suspend fun speak(text: String, voice: DubbingVoice, speechRate: Float = 1.0f)
+    /** Queues [text]; when [flush] is true anything still queued/speaking is dropped first. */
+    fun speak(text: String, utteranceId: String, flush: Boolean)
     fun stop()
 }
 
-data class DubbingVoice(val id: String, val displayName: String, val isNetwork: Boolean)
+data class DubbingVoice(val id: String, val displayName: String, val isNetwork: Boolean, val quality: Int)

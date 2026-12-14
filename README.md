@@ -9,15 +9,28 @@ PS5 / TV → tangkap audio/video → kenali bahasa Inggris → terjemahkan ke In
 
 ## Status implementasi
 
-| Milestone | Modul | Status |
+| Milestone | Isi | Status |
 |---|---|---|
-| **1 — Fondasi Android** | Proyek Gradle, UI Compose (7 layar), izin mikrofon, `AudioRecord` 16 kHz mono PCM16, level meter real-time, VAD berbasis energi, noise suppression (jika tersedia), Start/Stop, pemilihan input audio (termasuk USB Audio), preview subtitle bilingual + pengaturan gaya, deteksi perangkat USB (UVC/UAC), GitHub Actions | ✅ Diimplementasikan, dikompilasi, unit test lulus. **Belum diuji di tablet fisik.** |
-| **2 — Terjemahan live (offline, gratis)** | ASR streaming on-device (sherpa-onnx + model Kroko EN), terjemahan on-device (Google ML Kit EN→ID), subtitle Inggris parsial live + bilingual final, riwayat, latensi nyata, unduh model terverifikasi SHA-256 | ✅ Diimplementasikan, dikompilasi, unit test lulus; model & konfigurasi diuji di PC (lihat bawah). **Belum diuji di tablet fisik.** Opsi AI cloud (lebih natural) belum dibuat. |
-| 3 — OCR | ML Kit, OCR screenshot / frame video, deduplikasi | ⚪ Antarmuka `OcrEngine` saja |
-| 4 — Hardware | Streaming UVC, layar eksternal, output subtitle browser TV | ⚪ Deteksi USB sudah ada; antarmuka `SubtitleOutput` |
-| 5 — Dubbing AI | TTS Indonesia, pilihan suara, mixing | ⚪ Antarmuka `DubbingEngine` saja |
+| **1 — Fondasi Android** | Proyek Gradle, UI Compose (7 layar), izin mikrofon, `AudioRecord` 16 kHz mono PCM16, level meter, VAD, noise suppression (jika ada), pemilihan input audio (termasuk USB Audio), gaya subtitle, deteksi USB (UVC/UAC), GitHub Actions | ✅ |
+| **2 — Terjemahan live (offline, gratis)** | ASR streaming on-device (sherpa-onnx + Kroko EN), terjemahan on-device (Google ML Kit EN→ID), subtitle parsial + bilingual final, riwayat, latensi nyata, unduh model terverifikasi SHA-256 | ✅ |
+| **3 — OCR** | ML Kit Text Recognition (offline): OCR gambar/screenshot (Photo Picker) dengan kotak teks di atas gambar; OCR live dari kamera atau capture card UVC (CameraX) dengan area subtitle yang bisa diatur, deduplikasi baris stabil, terjemahan EN→ID, masuk riwayat | ✅ |
+| **4 — Output TV / layar eksternal** | Subtitle di layar eksternal (Android Presentation, mis. Samsung DeX/HDMI out); server web lokal → buka `http://<ip-tablet>:8765` di browser Smart TV (SSE + fallback polling); daftar kamera/capture card | ✅ |
+| **5 — Dubbing AI** | TTS Indonesia bawaan perangkat (offline jika suara terpasang), pilihan suara, kecepatan & nada, *audio ducking* aplikasi lain, antrean anti-telat, mikrofon dibisukan saat TTS bicara agar tidak menerjemahkan suaranya sendiri | ✅ |
 
-Layar OCR dan Dubbing menampilkan status "belum diimplementasikan" secara jujur — tidak ada fitur simulasi.
+✅ = diimplementasikan, dikompilasi, unit test & lint lulus, APK dibangun di CI. **Belum ada satu pun yang diuji di Galaxy Tab S9 Ultra fisik** (lingkungan build tidak punya perangkat/emulator). Lihat *Pengujian* dan *Keterbatasan*.
+
+Tidak dibuat (sengaja / di luar jangkauan): terjemahan cloud (LLM) di aplikasi — Worker sudah ada tetapi aplikasi memakai AI offline; overlay di atas aplikasi lain / MediaProjection; foreground service untuk capture di latar belakang; bypass HDCP/DRM (tidak akan pernah).
+
+## Bagaimana "AI"-nya bekerja
+
+Semua model AI berjalan **di tablet, gratis, tanpa API key**:
+
+| Tugas | Model | Ukuran | Butuh internet? |
+|---|---|---|---|
+| Suara Inggris → teks | Kroko streaming (sherpa-onnx, ONNX Runtime CPU) | ±71 MB | Hanya untuk unduh pertama |
+| Teks Inggris → Indonesia | Google ML Kit Translate | ±30 MB | Hanya untuk unduh pertama |
+| Teks di layar (OCR) | Google ML Kit Text Recognition (dibundel di APK) | — | Tidak |
+| Suara Indonesia (dubbing) | Mesin TTS perangkat (Samsung/Google) | paket suara `id-ID` | Tidak, jika paket suara offline terpasang |
 
 ## Arsitektur
 
@@ -40,11 +53,11 @@ app/src/main/java/com/lgblack/translate/
 │   ├── MlKitTranslationEngine.kt             #   ML Kit EN→ID offline
 │   └── SentenceSegmenter.kt                  #   potong kalimat panjang (pure, diuji)
 ├── models/                                   # unduh + verifikasi model (resume, SHA-256)
-├── ocr/         OcrEngine.kt                 # D. kontrak (Milestone 3)
+├── ocr/                                      # D. OCR: ML Kit, area subtitle, tracker dedup (pure, diuji)
 ├── subtitle/                                 # E. Subtitle Engine: model, gaya, riwayat + dedup
-├── dubbing/     DubbingEngine.kt             # F. kontrak (Milestone 5)
-├── output/      SubtitleOutput.kt            # G. kontrak (Milestone 4)
-├── hardware/                                 # deteksi & klasifikasi USB (UVC/UAC)
+├── dubbing/                                  # F. TTS Android, kebijakan antrean (pure, diuji), controller
+├── output/                                   # G. snapshot subtitle, Presentation, server web TV (diuji)
+├── hardware/                                 # USB (UVC/UAC) + daftar kamera (termasuk eksternal)
 ├── session/                                  # controller sesi + SubtitlePipeline (pure, diuji)
 ├── settings/SettingsRepository.kt            # DataStore (tanpa API key)
 └── ui/                                       # tema, komponen, navigasi, 7 layar
@@ -59,6 +72,10 @@ AudioRecord 16 kHz → AudioFrame (20 ms) ─┬→ level meter + VAD (UI)
                                               ├ Partial → teks Inggris live
                                               └ Final (akhir kalimat ±1 s) → SentenceSegmenter
                                                    → ML Kit EN→ID (berurutan) → Riwayat + subtitle bilingual
+Kamera / UVC / gambar → ML Kit OCR → area subtitle → tracker (stabil 2 frame, dedup) → ML Kit EN→ID → Riwayat
+Riwayat + parsial → SubtitleSnapshot ─┬→ Presentation (layar eksternal)
+                                      ├→ server HTTP lokal :8765 (SSE /events, /snapshot) → browser TV
+                                      └→ DubbingController → TextToSpeech id-ID (mic dibisukan saat bicara)
 ```
 `com/k2fsa/sherpa/onnx/` berisi binding Kotlin resmi sherpa-onnx **v1.12.21** (Apache-2.0), lihat `third_party/sherpa-onnx/`.
 
@@ -112,40 +129,48 @@ Log diagnosa: `adb logcat | grep LGB/`
 
 ## Penggunaan
 
-### Pertama kali: unduh model offline (sekali saja, ±100 MB, sebaiknya Wi-Fi)
-Buka **Live** atau **Pengaturan → Model offline**, tekan **Unduh** pada:
-1. *Pengenalan suara Inggris* (Kroko, ±71 MB, dari HuggingFace; setiap file diverifikasi SHA-256, bisa dilanjutkan jika terputus).
-2. *Terjemahan Inggris → Indonesia* (Google ML Kit, ±30 MB, butuh Google Play services — sudah ada di Galaxy Tab).
+### 1. Pertama kali: unduh model (sekali, ±100 MB, pakai Wi-Fi)
+Buka **Live** (atau **Pengaturan → Model offline**) → tekan **Unduh** pada *Pengenalan suara Inggris* dan *Terjemahan Inggris → Indonesia*. Setelah selesai, semuanya jalan tanpa internet.
 
-Setelah itu semuanya berjalan **tanpa internet dan tanpa biaya**.
+### 2. Live Translate (audio)
+- **Mode mikrofon:** taruh tablet dekat speaker TV/PS5 → **Live → Start** (atau **Beranda → Mulai Cepat**).
+- **Mode capture card:** capture card HDMI yang mendukung **USB Audio Class** muncul sebagai "USB Audio · …" di **Live → Sumber audio**.
+- Teks Inggris muncul miring saat orang bicara; ±1 detik setelah kalimat selesai muncul baris final + terjemahan Indonesia, lalu masuk **Riwayat**.
 
-### Menerjemahkan
-Tekan **Start**. Teks Inggris muncul (hijau, miring) saat orang bicara; ±1 detik setelah kalimat selesai, baris final Inggris + terjemahan Indonesia tampil besar dan masuk **Riwayat**. Kartu *Latensi subtitle* menampilkan waktu nyata dari akhir kalimat sampai terjemahan siap.
+### 3. OCR Translate (teks di layar)
+- **Gambar:** OCR → *Gambar* → **Pilih gambar** (screenshot/foto). Teks terdeteksi diberi kotak, lalu diterjemahkan per blok.
+- **Live:** OCR → *Live* → izinkan **Kamera** → pilih kamera (belakang, atau capture card UVC jika terdeteksi sebagai kamera eksternal) → atur slider **area subtitle** (garis hijau) agar hanya bagian bawah layar game/film yang dibaca → **Mulai**. Baris yang sama tidak diterjemahkan berulang.
 
-Keterbatasan yang perlu diketahui:
+### 4. Output ke TV
+Di **Perangkat → Output subtitle**:
+- **Layar eksternal:** saat tablet tersambung ke monitor/TV (HDMI out / DeX / layar nirkabel), subtitle tampil layar penuh di sana otomatis.
+- **Browser TV:** aktifkan *Server web lokal* → aplikasi menampilkan alamat seperti `http://192.168.1.20:8765` → buka alamat itu di browser Smart TV / HP / laptop di **Wi-Fi yang sama**. Subtitle ikut bergerak live. Tidak ada password: hanya aktifkan di jaringan rumah yang Anda percaya.
+
+### 5. Dubbing Indonesia
+**Dubbing** → aktifkan → pilih suara, kecepatan, nada → **Tes suara**. Saat Live/OCR berjalan, setiap terjemahan baru dibacakan. Jika antrean tertinggal, kalimat lama dilewati supaya tetap sinkron. Disarankan memakai earphone/Bluetooth; mikrofon otomatis "dibisukan" selama TTS bicara. Jika suara Indonesia belum ada: Settings Android → *General management → Text-to-speech* → unduh bahasa Indonesia.
+
+### 6. Pengaturan
+Ukuran font, opasitas, posisi subtitle, tampilkan teks Inggris, layar tetap menyala, URL gateway (opsional, belum dipakai).
+
+### Keterbatasan (jujur)
+- Belum diuji di tablet fisik; kecepatan nyata di Snapdragon 8 Gen 2 belum diukur.
 - ML Kit menerjemahkan per kalimat tanpa konteks; slang/idiom game bisa terdengar kaku.
-- Model suara ini hanya bahasa Inggris; musik/efek keras dan dialog bertumpuk menurunkan akurasi.
-- Capture berhenti saat aplikasi keluar dari layar (belum ada foreground service).
-
-### Fitur lain
-
-- **Mode Mikrofon:** letakkan tablet dekat speaker TV → **Beranda → Mulai Cepat** atau **Live → Start**. Meter level dan indikator "Suara terdeteksi" bereaksi terhadap audio nyata.
-- **Mode HDMI Capture (audio):** sambungkan capture card HDMI yang mendukung **UVC + USB Audio Class** ke port USB-C. Jika Android mengenali audionya, ia muncul sebagai "USB Audio · …" di **Live → Sumber audio**. Layar **Perangkat** menampilkan klasifikasi USB.
-- **Pengaturan:** ukuran font Inggris/Indonesia, opasitas latar, posisi subtitle, tampilkan teks Inggris, URL gateway.
+- Model suara hanya bahasa Inggris; musik/efek keras dan dialog bertumpuk menurunkan akurasi.
+- Capture/OCR berhenti saat aplikasi keluar dari layar (belum ada foreground service). Aplikasi tidak bisa membaca layar aplikasi lain.
+- Video capture card hanya bisa dipakai jika Android mengenalinya sebagai kamera eksternal (bergantung firmware tablet); jika tidak, gunakan audionya saja atau kamera belakang yang diarahkan ke TV.
+- Ducking hanya mengecilkan audio aplikasi lain di tablet, bukan volume TV.
 
 ### Catatan perangkat keras
-
 - Kabel **HDMI → USB-C biasa bukan capture card** (itu adaptor *output* layar) dan tidak akan terdeteksi sebagai input.
 - PS5 memakai **HDCP**; untuk gameplay, matikan di PS5: *Settings → System → HDMI → Enable HDCP*. Konten berproteksi DRM (Netflix, dsb.) tidak akan dan tidak boleh ditangkap; aplikasi ini tidak melewati DRM.
-- Capture hanya berjalan saat aplikasi terlihat di layar (dilepas saat `onStop`). Foreground service untuk capture di latar belakang belum dibuat.
 
-## Pengujian yang sudah dilakukan (Milestone 2)
+## Pengujian yang sudah dilakukan
 
-- 41 unit test JVM: transcriber (partial/final/endpoint/id), pipeline (urutan, latensi, dedup, kegagalan), downloader (resume HTTP Range, server tanpa Range, checksum salah, file sudah valid), pemotong kalimat, plus test Milestone 1.
-- Pemilihan model: benchmark streaming 20 ms dengan sherpa-onnx (Python, CPU PC) pada audio bersih dan simulasi "suara TV ke mikrofon" (band-limit, gema, noise 15 dB & 5 dB). Kroko: WER ±3% di semua kondisi, ±0,03× real-time, keluaran bertanda baca. Endpoint 0,6 s → kalimat final ±1 s setelah pembicara berhenti.
-- Binding Kotlin diambil dari tag v1.12.21 yang sama dengan library native; simbol JNI dicocokkan dengan `.so`; R8 release dicek tetap menyimpan kelas/field yang dibaca native.
-- File model yang diunduh identik (SHA-256) dengan model di APK demo resmi sherpa-onnx 1.12.21 untuk Kroko.
-- **Belum** diuji: berjalan di Galaxy Tab S9 Ultra, kecepatan di Snapdragon 8 Gen 2, ML Kit (butuh Play services), kualitas pada audio game/film sungguhan.
+- 58 unit test JVM: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
+- Lint 0 error; `assembleDebug` + `assembleRelease` (R8) sukses; CI GitHub Actions.
+- Halaman TV dites di Chromium headless dengan server tiruan: mode SSE dan polling, update live, 0 error JS.
+- Model ASR dipilih lewat benchmark (Kroko: WER ±3% pada audio bersih & simulasi suara TV 15/5 dB, ±0,03× real-time); binding Kotlin sherpa-onnx cocok dengan native v1.12.21; file model identik dengan demo resmi.
+- **Belum** diuji: semua hal yang butuh perangkat nyata — tablet, kamera/UVC, ML Kit di Play services, TTS, layar eksternal, TV di LAN.
 
 ## Cloudflare Worker (gateway, opsional — untuk opsi AI cloud nanti)
 
@@ -163,11 +188,11 @@ npm run deploy                           # → https://lgblack-gateway.<akun>.wo
 |---|---|
 | `GET /health` | ✅ status konfigurasi (tanpa membuka secret) |
 | `POST /v1/translate` | ✅ validasi, auth Bearer, prompt kontekstual → OpenAI Chat Completions. Diuji lokal untuk auth/validasi/error; **panggilan ke OpenAI belum diuji dengan key asli** |
-| `GET /v1/stream` | ⏳ 501 — WebSocket ASR di Milestone 2 |
+| `GET /v1/stream` | ⏳ 501 — belum dibuat (aplikasi memakai ASR offline) |
 
 Variabel: `TRANSLATION_PROVIDER` (`openai`), `TRANSLATION_MODEL` (default `gpt-4o-mini`), secret `OPENAI_API_KEY`, `APP_TOKEN`. Skema D1 ada di `worker/schema.sql`; binding D1/KV disiapkan (dikomentari) di `wrangler.toml`.
 
 ## Versi toolchain
 
-sherpa-onnx 1.12.21 (native diunduh & diverifikasi saat build) · ML Kit Translate 17.0.3 · AGP 8.7.3 · Kotlin 2.0.21 · Gradle 8.11.1 · Compose BOM 2024.12.01 · compileSdk/targetSdk 35 · minSdk 34 · JDK 17.
+sherpa-onnx 1.12.21 (native diunduh & diverifikasi saat build) · ML Kit Translate 17.0.3 · ML Kit Text Recognition 16.0.1 · CameraX 1.4.1 · AGP 8.7.3 · Kotlin 2.0.21 · Gradle 8.11.1 · Compose BOM 2024.12.01 · compileSdk/targetSdk 35 · minSdk 34 · JDK 17.
 Lint melaporkan versi dependensi yang lebih baru; peningkatan versi sebaiknya dilakukan sebagai langkah terpisah yang diuji.

@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -43,6 +44,8 @@ class TranslationSessionController(
     val translator: MlKitTranslationEngine,
     history: SubtitleHistoryRepository,
     private val scope: CoroutineScope,
+    /** True while the Indonesian dub is playing: recognition hears silence instead of the mic. */
+    private val recognitionMuted: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     val pipeline = SubtitlePipeline(translator, history)
 
@@ -96,7 +99,8 @@ class TranslationSessionController(
                 }
                 _state.value = PipelineState.Listening
                 val transcriber = StreamingTranscriber(rec::openSession, asrDispatcher)
-                pipeline.run(transcriber.transcribe(audioEngine.frames))
+                val input = audioEngine.frames.map { if (recognitionMuted.value) it.silenced() else it }
+                pipeline.run(transcriber.transcribe(input))
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) { // includes UnsatisfiedLinkError from the native library

@@ -6,9 +6,14 @@
     <!-- Milestone 2: one-time download of the offline speech + translation models. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Milestone 3/4: live OCR from the tablet camera or a UVC capture card. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <!-- Optional hardware: the app still installs on devices without these. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.external" android:required="false" />
 
     <application
         android:name=".LGBlackApp"

@@ -17,7 +17,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import com.lgblack.translate.settings.AppSettings
+import com.lgblack.translate.settings.OutputSettings
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -72,13 +77,29 @@ fun DevicesScreen() {
             usb.forEach { UsbRow(it) }
         }
 
+        OutputCard()
+
+        LGCard(Modifier.fillMaxWidth(), title = "Kamera (OCR live)") {
+            val cams by c.cameras.cameras.collectAsStateWithLifecycle()
+            cams.forEach { cam ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(StatusTone.OK); Spacer(Modifier.width(10.dp)); Text(cam.label)
+                }
+            }
+            Text(
+                if (c.cameras.externalCameraSupported) "Tablet melaporkan dukungan kamera USB eksternal: video capture card UVC dapat dipakai di OCR live."
+                else "Tablet tidak melaporkan dukungan kamera USB eksternal. Video capture card tidak bisa dibaca; audionya tetap bisa (USB Audio).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         LGCard(Modifier.fillMaxWidth(), title = "Catatan perangkat keras") {
             listOf(
                 "Kabel \"HDMI ke USB-C\" biasa adalah adaptor layar, BUKAN capture card — tidak akan terdeteksi sebagai input video.",
                 "Gunakan capture card HDMI yang mendukung UVC (USB Video Class) dan UAC (USB Audio Class).",
                 "PS5 mengaktifkan HDCP. Matikan HDCP di Settings → System → HDMI pada PS5 untuk gameplay. " +
                     "Konten berproteksi (Netflix, dsb.) tetap terlindungi; aplikasi ini tidak melewati DRM.",
-                "Streaming video UVC dari capture card dijadwalkan di Milestone 4. Saat ini hanya deteksi.",
+                "Video capture card dipakai untuk OCR live (layar OCR → Kamera / capture card) jika tablet mendukung kamera USB eksternal.",
             ).forEach { Text("•  $it", style = MaterialTheme.typography.bodyMedium) }
         }
     }
@@ -110,5 +131,49 @@ private fun UsbRow(d: UsbDeviceSummary) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun OutputCard() {
+    val c = LocalAppContainer.current
+    val scope = rememberCoroutineScope()
+    val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
+    val web by c.outputs.web.collectAsStateWithLifecycle()
+    val ext by c.outputs.externalDisplayName.collectAsStateWithLifecycle()
+    val o = settings.output
+    fun update(n: OutputSettings) = scope.launch { c.settings.updateOutput(n) }
+
+    LGCard(Modifier.fillMaxWidth(), title = "Output subtitle ke TV") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Layar eksternal", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    ext?.let { "Aktif di: $it" } ?: "Sambungkan TV lewat Smart View atau USB-C → HDMI. " +
+                        "Subtitle tampil layar penuh di TV bila Android menyediakan layar presentasi.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(o.externalDisplay, { update(o.copy(externalDisplay = it)) })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Browser Smart TV (Wi-Fi)", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "TV dan tablet harus di Wi-Fi yang sama. Buka alamat di bawah pada browser TV.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(o.webServer, { update(o.copy(webServer = it)) })
+        }
+        if (web.running) {
+            if (web.urls.isEmpty()) Text("Tablet belum tersambung ke Wi-Fi.", color = MaterialTheme.colorScheme.error)
+            web.urls.forEach { Text(it, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${web.clients} TV/browser terhubung", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = c.outputs::refreshUrls) { Text("Perbarui alamat") }
+            }
+        }
+        web.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }

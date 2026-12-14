@@ -85,7 +85,7 @@ android {
         minSdk = 34 // Android 14+ (Galaxy Tab S9 Ultra ships Android 13 → upgradable to 14/15)
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "0.2.0-m2"
+        versionName = "0.5.0-m5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // Galaxy Tab S9 Ultra (Snapdragon 8 Gen 2) is arm64; other ABIs would only add size.
@@ -154,6 +154,11 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

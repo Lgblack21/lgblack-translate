@@ -87,22 +87,3 @@ fun ScreenHeader(title: String, subtitle: String? = null) {
         }
     }
 }
-
-/** Honest placeholder for modules scheduled in later milestones. */
-@Composable
-fun PlannedModuleCard(milestone: String, description: String, plannedFeatures: List<String>, modifier: Modifier = Modifier) {
-    LGCard(modifier, title = "Status modul") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(StatusTone.IDLE)
-            Spacer(Modifier.width(8.dp))
-            Text("Belum diimplementasikan · dijadwalkan $milestone", style = MaterialTheme.typography.titleMedium)
-        }
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        plannedFeatures.forEach {
-            Row {
-                Text("•  ", color = MaterialTheme.colorScheme.primary)
-                Text(it, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-}

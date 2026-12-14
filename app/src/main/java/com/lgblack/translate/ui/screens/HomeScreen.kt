@@ -18,6 +18,8 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lgblack.translate.audio.CaptureState
 import com.lgblack.translate.models.ModelState
+import com.lgblack.translate.settings.AppSettings
 import com.lgblack.translate.hardware.UsbDeviceClassifier.Category
 import com.lgblack.translate.ui.LocalAppContainer
 import com.lgblack.translate.ui.MicPermissionState
@@ -48,6 +51,7 @@ fun HomeScreen(permission: MicPermissionState, onOpenLive: () -> Unit) {
     val capture by c.audioEngine.state.collectAsStateWithLifecycle()
     val level by c.audioEngine.level.collectAsStateWithLifecycle()
     val usb by c.usbScanner.devices.collectAsStateWithLifecycle()
+    val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
     val elapsed = rememberElapsed(capture)
     val running = capture is CaptureState.Running
 
@@ -111,6 +115,17 @@ fun HomeScreen(permission: MicPermissionState, onOpenLive: () -> Unit) {
                 StatusRow(Icons.Rounded.Language, "Bahasa sumber", "English", StatusTone.OK)
                 StatusRow(Icons.Rounded.Translate, "Bahasa target", "Bahasa Indonesia", StatusTone.OK)
                 StatusRow(Icons.Rounded.Mic, "Format audio", "16 kHz · mono · PCM16", StatusTone.OK)
+                val web by c.outputs.web.collectAsStateWithLifecycle()
+                val ext by c.outputs.externalDisplayName.collectAsStateWithLifecycle()
+                val dub = settings.dubbing.enabled
+                StatusRow(
+                    Icons.Rounded.Tv, "Output TV",
+                    listOfNotNull(ext?.let { "Layar: $it" }, if (web.running) "Browser: ${web.clients} terhubung" else null)
+                        .joinToString(" · ").ifEmpty { "Tidak aktif" },
+                    if (ext != null || web.running) StatusTone.OK else StatusTone.IDLE,
+                )
+                StatusRow(Icons.Rounded.RecordVoiceOver, "Dubbing Indonesia", if (dub) "Aktif" else "Mati",
+                    if (dub) StatusTone.OK else StatusTone.IDLE)
                 StatusRow(
                     Icons.Rounded.PlayArrow, "Sesi saat ini",
                     elapsed?.let { "Berjalan $it" } ?: "Tidak ada",

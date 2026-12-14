@@ -11,4 +11,7 @@ class AudioFrame(
     val timestampNanos: Long,
     val level: AudioLevel,
     val isSpeech: Boolean,
-)
+) {
+    /** Same timing, all-zero samples (keeps the recogniser's clock running while muted). */
+    fun silenced() = AudioFrame(ShortArray(pcm.size), sampleRateHz, timestampNanos, AudioLevel.SILENT, false)
+}
