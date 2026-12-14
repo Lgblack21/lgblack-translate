@@ -71,6 +71,7 @@ class SettingsRepository(private val context: Context) {
                 position = p[POSITION]?.let { runCatching { SubtitlePosition.valueOf(it) }.getOrNull() }
                     ?: SubtitlePosition.BOTTOM,
                 showSource = p[SHOW_SOURCE] ?: true,
+                autoHideSeconds = p[AUTO_HIDE] ?: SubtitleStyle().autoHideSeconds,
             ),
             gatewayUrl = p[GATEWAY_URL].orEmpty(),
             keepScreenOn = p[KEEP_SCREEN_ON] ?: true,
@@ -118,6 +119,7 @@ class SettingsRepository(private val context: Context) {
         p[BG_OPACITY] = style.backgroundOpacity.coerceIn(0f, 1f)
         p[POSITION] = style.position.name
         p[SHOW_SOURCE] = style.showSource
+        p[AUTO_HIDE] = style.autoHideSeconds.coerceIn(0, SubtitleStyle.MAX_AUTO_HIDE_SECONDS)
     }
 
     suspend fun setGatewayUrl(url: String) = context.dataStore.edit { it[GATEWAY_URL] = url.trim() }
@@ -134,6 +136,7 @@ class SettingsRepository(private val context: Context) {
         val BG_OPACITY = floatPreferencesKey("subtitle_bg_opacity")
         val POSITION = stringPreferencesKey("subtitle_position")
         val SHOW_SOURCE = booleanPreferencesKey("subtitle_show_source")
+        val AUTO_HIDE = intPreferencesKey("subtitle_auto_hide_seconds")
         val GATEWAY_URL = stringPreferencesKey("gateway_url")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val OUT_EXTERNAL = booleanPreferencesKey("out_external_display")

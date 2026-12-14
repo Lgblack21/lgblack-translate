@@ -20,6 +20,7 @@ import com.lgblack.translate.translation.cloud.CloudTranslationRefiner
 import com.lgblack.translate.translation.cloud.CloudUsageStore
 import com.lgblack.translate.translation.cloud.CloudUsageSummary
 import com.lgblack.translate.translation.cloud.HttpGatewayClient
+import com.lgblack.translate.subtitle.autoHide
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,7 +60,11 @@ class AppContainer(context: Context) {
         audioEngine, audioDevices, asrModels, translator, history, appScope, dubbing.muteRecognition,
         cloudPending = cloud::shouldRefine,
     )
-    val outputs = OutputManager(history, session.pipeline, settings.settings, appScope)
+    /** Subtitle lines visible right now (newest first): history minus lines whose time is up. */
+    val onScreen = history.lines
+        .autoHide(settings.settings.map { it.subtitleStyle.autoHideSeconds })
+        .stateIn(appScope, SharingStarted.Eagerly, emptyList())
+    val outputs = OutputManager(onScreen, session.pipeline, settings.settings, appScope)
     val cameras = CameraRepository(app)
     val ocr = OcrController(app, MlKitOcrEngine(), translator, history, appScope, cloud::shouldRefine)
 

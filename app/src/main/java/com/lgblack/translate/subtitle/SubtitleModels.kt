@@ -32,8 +32,11 @@ data class SubtitleStyle(
     val backgroundOpacity: Float = 0.75f,
     val position: SubtitlePosition = SubtitlePosition.BOTTOM,
     val showSource: Boolean = true,
+    /** Seconds a finished subtitle stays visible; 0 = until the next line (see SubtitleAutoHide). */
+    val autoHideSeconds: Int = 4,
 ) {
     companion object {
+        const val MAX_AUTO_HIDE_SECONDS = 15
         const val MIN_FONT_SP = 14
         const val MAX_FONT_SP = 64
     }

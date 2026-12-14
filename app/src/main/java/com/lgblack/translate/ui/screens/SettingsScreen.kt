@@ -101,6 +101,17 @@ fun SettingsScreen() {
                     }
                 }
                 SwitchRow("Tampilkan teks Inggris (bilingual)", style.showSource) { update(style.copy(showSource = it)) }
+                CommitSlider(
+                    "Subtitle hilang setelah",
+                    style.autoHideSeconds.toFloat(),
+                    0f..SubtitleStyle.MAX_AUTO_HIDE_SECONDS.toFloat(),
+                    { if (it.roundToInt() == 0) "Tampil terus" else "${it.roundToInt()} detik" },
+                ) { update(style.copy(autoHideSeconds = it.roundToInt())) }
+                Text(
+                    "Hitungan mulai saat terjemahan muncul; kalimat panjang dapat tambahan waktu baca. Geser ke 0 supaya subtitle tetap tampil sampai ada yang bicara lagi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 TextButton(onClick = { update(SubtitleStyle()) }) { Text("Kembalikan default") }
             }
 

@@ -70,7 +70,10 @@ fun FullscreenSubtitleScreen(permission: MicPermissionState, onExit: () -> Unit)
     val c = LocalAppContainer.current
     val view = LocalView.current
     val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
-    val lines by c.history.lines.collectAsStateWithLifecycle()
+    // On-screen lines disappear a few seconds after they were shown (SubtitleAutoHide);
+    // the full history is only needed to tell "nothing yet" from "line already hidden".
+    val lines by c.onScreen.collectAsStateWithLifecycle()
+    val allLines by c.history.lines.collectAsStateWithLifecycle()
     val partial by c.session.pipeline.partialText.collectAsStateWithLifecycle()
     val capture by c.audioEngine.state.collectAsStateWithLifecycle()
     val pipelineState by c.session.state.collectAsStateWithLifecycle()
@@ -127,7 +130,7 @@ fun FullscreenSubtitleScreen(permission: MicPermissionState, onExit: () -> Unit)
             SubtitleStage(style, Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
                 RecentSubtitles(lines, style)
             }
-        } else if (partial.isBlank()) {
+        } else if (partial.isBlank() && (allLines.isEmpty() || pipelineState != PipelineState.Listening)) {
             Text(
                 when {
                     pipelineState == PipelineState.Listening -> "Mendengarkan…"

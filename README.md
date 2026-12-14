@@ -144,6 +144,7 @@ Buka **Live** (atau **Pengaturan → Model offline**) → tekan **Unduh** pada *
 - **Mode capture card:** capture card HDMI yang mendukung **USB Audio Class** muncul sebagai "USB Audio · …" di **Live → Sumber audio**.
 - Teks Inggris muncul miring saat orang bicara; ±1 detik setelah kalimat selesai muncul baris final + terjemahan Indonesia, lalu masuk **Riwayat**.
 - **Dialog cepat antar karakter (mis. cutscene game):** tiap kalimat jadi baris subtitle sendiri. Kalimat yang sudah selesai langsung dikunci walaupun karakter berikutnya langsung menyahut tanpa jeda (jeda 0,1–0,4 dtk terlalu pendek untuk deteksi akhir ucapan). Baris sebelumnya tetap tampil kecil & redup di atas baris terbaru supaya sempat dibaca.
+- **Subtitle hilang otomatis** seperti subtitle film: default 4 detik setelah terjemahannya muncul (kalimat panjang dapat tambahan waktu baca, maks. +3 dtk), di tablet, layar penuh, layar eksternal, dan halaman TV. Atur di **Pengaturan → Subtitle hilang setelah** (0 = tampil terus sampai ada yang bicara lagi). Riwayat tetap menyimpan semua baris.
 
 ### 3. OCR Translate (teks di layar)
 - **Gambar:** OCR → *Gambar* → **Pilih gambar** (screenshot/foto). Teks terdeteksi diberi kotak, lalu diterjemahkan per blok.
@@ -194,7 +195,7 @@ Selama Live/OCR Live berjalan, kartu *Mesin AI* menampilkan jumlah baris yang di
 
 - Gateway Claude: 11 test Node — validasi permintaan, prompt batch, validasi jawaban, auth, dan uji ujung-ke-ujung handler Worker memakai **SDK resmi Anthropic** dengan jaringan tiruan (bentuk request ke `/v1/messages`, model, structured output, tanpa parameter sampling; refusal, jumlah baris salah, 402 saldo habis, 429 rate limit). Bundling Worker dicek dengan `wrangler deploy --dry-run`.
 - Aplikasi: 14 test klien gateway, perkiraan saldo & refiner (penggantian ML Kit→Claude, batch berurutan, konteks, fallback saat error + jeda, penyelamatan saat ML Kit gagal, baris basi, nonaktif). **Belum diuji dengan API key / Cloudflare asli.**
-- 67 unit test JVM lainnya: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat & penguncian kalimat dini, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
+- 70 unit test JVM lainnya: audio/VAD, USB, riwayat, transcriber, pipeline, downloader (resume Range, checksum), pemotong kalimat & penguncian kalimat dini, timer subtitle hilang otomatis, OCR (area subtitle, tracker stabil/dedup), kebijakan antrean dubbing & nama suara, server web (HTTP `/snapshot`, `/health`, SSE).
 - Lint 0 error; `assembleDebug` + `assembleRelease` (R8) sukses; CI GitHub Actions.
 - Halaman TV dites di Chromium headless dengan server tiruan: mode SSE dan polling, update live, 0 error JS.
 - Dialog cepat: percakapan 2 suara sintetis (10 baris, jeda 0,15 dan 0,3 dtk) diputar ke model Kroko asli di PC. Sebelumnya hampir seluruh percakapan jadi 1–2 subtitle panjang; dengan penguncian kalimat dini, tiap baris karakter keluar terpisah (1 baris di uji 0,3 dtk masih terpotong batas 12 dtk → batas dinaikkan ke 20 dtk). Belum diuji dengan audio game asli.

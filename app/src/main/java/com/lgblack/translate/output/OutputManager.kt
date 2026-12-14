@@ -5,7 +5,7 @@ import com.lgblack.translate.output.web.NetworkAddresses
 import com.lgblack.translate.output.web.WebSubtitleServer
 import com.lgblack.translate.session.SubtitlePipeline
 import com.lgblack.translate.settings.AppSettings
-import com.lgblack.translate.subtitle.SubtitleHistoryRepository
+import com.lgblack.translate.subtitle.SubtitleLine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -33,14 +33,15 @@ data class WebOutputState(
  * presentation and the TV browser page all render the same [snapshot].
  */
 class OutputManager(
-    history: SubtitleHistoryRepository,
+    /** Lines currently on screen, newest first (already auto-hidden, see SubtitleAutoHide). */
+    onScreen: Flow<List<SubtitleLine>>,
     pipeline: SubtitlePipeline,
     settings: Flow<AppSettings>,
     private val scope: CoroutineScope,
 ) {
     private val seq = AtomicLong(0)
 
-    val snapshot: StateFlow<SubtitleSnapshot> = combine(history.lines, pipeline.partialText, settings) { lines, partial, s ->
+    val snapshot: StateFlow<SubtitleSnapshot> = combine(onScreen, pipeline.partialText, settings) { lines, partial, s ->
         val latest = lines.firstOrNull()
         SubtitleSnapshot(
             seq = seq.incrementAndGet(),

@@ -289,7 +289,10 @@ private fun PermissionNotice(permission: MicPermissionState) {
 private fun SubtitleArea(modifier: Modifier) {
     val c = LocalAppContainer.current
     val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
-    val lines by c.history.lines.collectAsStateWithLifecycle()
+    // On-screen lines disappear a few seconds after they were shown (SubtitleAutoHide);
+    // the full history is only needed to tell "nothing yet" from "line already hidden".
+    val lines by c.onScreen.collectAsStateWithLifecycle()
+    val allLines by c.history.lines.collectAsStateWithLifecycle()
     val partial by c.session.pipeline.partialText.collectAsStateWithLifecycle()
     val pipelineState by c.session.state.collectAsStateWithLifecycle()
     val latest = lines.firstOrNull()
@@ -321,7 +324,7 @@ private fun SubtitleArea(modifier: Modifier) {
             SubtitleStage(settings.subtitleStyle, Modifier.fillMaxSize()) {
                 RecentSubtitles(lines, settings.subtitleStyle)
             }
-        } else if (partial.isBlank()) {
+        } else if (partial.isBlank() && allLines.isEmpty()) {
             Column(
                 Modifier.align(Alignment.Center).padding(48.dp).heightIn(min = 120.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
